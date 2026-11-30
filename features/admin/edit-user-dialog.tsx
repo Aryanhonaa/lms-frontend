@@ -26,6 +26,7 @@ const ROLE_LABEL: Record<Role, string> = {
   ADMIN: "Admin",
   TRAINER: "Trainer",
   TRAINEE: "Trainee",
+  TEAM_LEAD: "Team Lead",
 };
 
 const ROLE_BADGE: Record<string, string> = {
@@ -33,6 +34,7 @@ const ROLE_BADGE: Record<string, string> = {
   ADMIN: "bg-slate-100 text-slate-700",
   TRAINER: "bg-sky-50 text-sky-800",
   TRAINEE: "bg-emerald-50 text-emerald-800",
+  TEAM_LEAD: "bg-amber-50 text-amber-800",
 };
 
 export const editUserButtonClass =
@@ -45,11 +47,17 @@ export type EditableUser = {
   name: string;
   email: string;
   role: Role;
+  isActive?: boolean;
+  canHandOver?: boolean;
+  teamName?: string | null;
 };
 
 const editUserFormSchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(120, "Name is too long"),
   email: z.string().trim().pipe(z.email("Please enter a valid email address.")),
+  isActive: z.boolean().optional(),
+  canHandOver: z.boolean().optional(),
+  teamName: z.string().trim().max(80, "Team name is too long"),
   password: z
     .string()
     .optional()
@@ -59,25 +67,29 @@ const editUserFormSchema = z.object({
 
 type EditUserFormValues = z.infer<typeof editUserFormSchema>;
 
-function updateError(error: unknown): string {
+function updateError(error: unknown): { field: "email" | "teamName" | "root"; message: string } {
   if (error instanceof ApiClientError) {
+    const message = error.message;
+    if (/team/i.test(message)) {
+      return { field: "teamName", message };
+    }
     if (error.status === 409 || error.code === "CONFLICT") {
-      return "An account with this email already exists.";
+      return { field: "email", message: message || "An account with this email already exists." };
     }
     if (error.status === 403 || error.code === "FORBIDDEN") {
-      return "You don't have permission to edit this account.";
+      return { field: "root", message: "You don't have permission to edit this account." };
     }
-    if (error.message.includes("Route not found")) {
-      return "User update is unavailable on this server. Deploy the latest backend and try again.";
+    if (message.includes("Route not found")) {
+      return { field: "root", message: "User update is unavailable on this server. Deploy the latest backend and try again." };
     }
-    if (error.message) {
-      return error.message;
+    if (message) {
+      return { field: "root", message };
     }
     if (error.status === 404 || error.code === "NOT_FOUND") {
-      return "User not found.";
+      return { field: "root", message: "User not found." };
     }
   }
-  return "Unable to update this user. Please try again.";
+  return { field: "root", message: "Unable to update this user. Please try again." };
 }
 
 export function EditUserDialog({
@@ -98,14 +110,21 @@ export function EditUserDialog({
     formState: { errors, isSubmitting },
   } = useForm<EditUserFormValues>({
     resolver: zodResolver(editUserFormSchema),
-    defaultValues: { name: "", email: "", password: "" },
+    defaultValues: { name: "", email: "", password: "", isActive: true, canHandOver: true, teamName: "" },
   });
 
   useEffect(() => {
     if (!user) {
       return;
     }
-    reset({ name: user.name, email: user.email, password: "" });
+    reset({
+      name: user.name,
+      email: user.email,
+      password: "",
+      isActive: user.isActive !== false,
+      canHandOver: user.canHandOver !== false,
+      teamName: user.teamName ?? "",
+    });
     setShowPassword(false);
   }, [user, reset]);
 
@@ -121,16 +140,24 @@ export function EditUserDialog({
       return;
     }
 
+    if (user.role === "TEAM_LEAD" && !values.teamName.trim()) {
+      setError("teamName", { message: "Team name is required." });
+      return;
+    }
+
     try {
       const payload = await updateAdminUser(user.id, {
         name: values.name,
         email: values.email,
         ...(values.password?.trim() ? { password: values.password.trim() } : {}),
+        ...(user.role === "TEAM_LEAD" ? { isActive: values.isActive !== false, teamName: values.teamName.trim() } : {}),
+        ...(user.role === "ADMIN" ? { canHandOver: values.canHandOver !== false } : {}),
       });
       onUpdated(payload.user);
       onClose();
     } catch (error) {
-      setError("root", { message: updateError(error) });
+      const failure = updateError(error);
+      setError(failure.field, { message: failure.message });
     }
   }
 
@@ -184,6 +211,27 @@ export function EditUserDialog({
           {errors.password ? <span className="mt-1 block text-sm text-red-700">{errors.password.message}</span> : null}
           <span className="mt-1 block text-xs text-slate-500">Set a new password only when you want to reset it.</span>
         </label>
+
+        {user?.role === "TEAM_LEAD" ? (
+          <label className="block text-sm font-medium text-slate-800">
+            Team name
+            <RequiredMark />
+            <input className={fieldClass} {...register("teamName")} />
+            {errors.teamName ? <span className="mt-1 block text-sm text-red-700">{errors.teamName.message}</span> : null}
+          </label>
+        ) : null}
+        {user?.role === "TEAM_LEAD" ? (
+          <label className="flex items-center gap-2 text-sm text-slate-800">
+            <input type="checkbox" {...register("isActive")} />
+            Account is active
+          </label>
+        ) : null}
+        {user?.role === "ADMIN" ? (
+          <label className="flex items-center gap-2 text-sm text-slate-800">
+            <input type="checkbox" {...register("canHandOver")} />
+            Can hand trainees over to a Team Lead
+          </label>
+        ) : null}
 
         {errors.root ? <p className="text-sm text-red-700">{errors.root.message}</p> : null}
 

@@ -23,7 +23,7 @@ export type AuthUser = {
   id: string;
   name: string;
   email: string;
-  role: "SUPER_ADMIN" | "ADMIN" | "TRAINER" | "TRAINEE";
+  role: "SUPER_ADMIN" | "ADMIN" | "TRAINER" | "TRAINEE" | "TEAM_LEAD";
   avatarUrl?: string | null;
   createdAt: string;
 };
@@ -37,7 +37,7 @@ export type LogoutResponse = {
 };
 
 export type AdminUsersResponse = {
-  users: Array<AuthUser & { isActive: boolean; updatedAt: string }>;
+  users: Array<AuthUser & { isActive: boolean; updatedAt: string; teamName?: string | null }>;
 };
 
 export type TrainerProgramsResponse = {

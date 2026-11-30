@@ -1,5 +1,6 @@
 "use client";
 
+import { X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 
 type DialogProps = {
@@ -23,7 +24,9 @@ export function Dialog({ open, title, onClose, children, footer, wide, side }: D
       return;
     }
     const previous = document.activeElement as HTMLElement | null;
-    closeRef.current?.focus();
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeRef.current?.focus({ preventScroll: true });
 
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
@@ -33,7 +36,8 @@ export function Dialog({ open, title, onClose, children, footer, wide, side }: D
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
-      previous?.focus();
+      document.body.style.overflow = previousOverflow;
+      previous?.focus({ preventScroll: true });
     };
   }, [open]);
 
@@ -61,10 +65,11 @@ export function Dialog({ open, title, onClose, children, footer, wide, side }: D
           <button
             ref={closeRef}
             type="button"
-            className="rounded-lg px-2 py-1 text-sm text-slate-500 transition duration-150 hover:bg-slate-50 hover:text-slate-900"
+            aria-label="Close"
+            className="rounded-lg p-1.5 text-slate-400 transition duration-150 hover:bg-slate-100 hover:text-slate-900"
             onClick={onClose}
           >
-            Close
+            {side ? <X className="h-4 w-4" /> : "Close"}
           </button>
         </div>
         <div className={side ? "min-h-0 flex-1 overflow-y-auto px-5 py-4" : footer ? "min-h-0 flex-1 overflow-y-auto" : undefined}>

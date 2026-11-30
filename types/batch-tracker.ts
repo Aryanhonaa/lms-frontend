@@ -70,6 +70,8 @@ export type TrackerBatch = {
     evaluation: string | null;
     exam: string | null;
   };
+  rosterCount?: number;
+  upcomingCount?: number;
   funnel: BatchFunnel;
 };
 
@@ -117,6 +119,7 @@ export type TrackerTrainee = {
   certified: boolean;
   certificate: { status: "VALID" | "REVOKED"; issuedAt: string; certificateId: string } | null;
   handedOverAt: string | null;
+  teamLeadHandover?: { id: string; teamLeadName: string } | null;
   team: { id: string; name: string } | null;
   exitedAt: string | null;
   exitDay: number | null;
@@ -150,6 +153,7 @@ export type Team = {
   supervisorName: string;
   isActive: boolean;
   memberCount: number;
+  teamLead?: { id: string; name: string; email: string } | null;
 };
 
 export type WorkCalendarState = {
@@ -162,6 +166,9 @@ export type BatchCodePreview = {
   year: number;
   batchNumber: number;
   code: string;
+  available?: boolean;
+  suggestedBatchNumber?: number;
+  suggestedCode?: string;
   targetCompletionDate: string | null;
   skipped: { weeklyOff: number; holidays: Array<{ date: string; name: string }> } | null;
 };

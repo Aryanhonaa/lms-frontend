@@ -15,6 +15,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { getTrainerDashboard } from "@/lib/api/trainer";
 import { ApiClientError } from "@/lib/api/client";
+import { formatScheduleWhen } from "@/lib/datetime/format";
 import type { AuthUser } from "@/types/api";
 import type { CalendarEventType } from "@/types/calendar";
 import type {
@@ -46,10 +47,6 @@ function formatNumber(value: number): string {
   return new Intl.NumberFormat("en-US").format(value);
 }
 
-function firstName(name: string): string {
-  return name.trim().split(/\s+/).filter(Boolean)[0] ?? name;
-}
-
 function initialsFromName(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) {
@@ -71,12 +68,7 @@ function programAccent(id: string): string {
 }
 
 function formatEventWhen(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  return formatScheduleWhen(iso);
 }
 
 function formatSubmittedAt(iso: string | null): string {
@@ -151,7 +143,7 @@ export function TrainerDashboard({ user }: { user: AuthUser }) {
         <div>
           <h1 className="text-[1.65rem] font-semibold tracking-tight text-slate-900">Dashboard</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Welcome back, {firstName(user.name)}! Here&apos;s what&apos;s happening with your programs.
+            Welcome back, {user.name}. Here&apos;s what&apos;s happening with your courses.
           </p>
         </div>
         <label className="flex items-center gap-2 text-sm text-slate-600">

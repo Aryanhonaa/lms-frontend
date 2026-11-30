@@ -14,13 +14,15 @@ export async function listTraineeAssessments(): Promise<{ assessments: Assessmen
   return apiClient<{ assessments: AssessmentCatalog[] }>("/trainee/assessments");
 }
 
-export async function getTraineeAssessment(id: string): Promise<AssessmentCatalog> {
-  return apiClient<AssessmentCatalog>(`/trainee/assessments/${id}`);
+export async function getTraineeAssessment(id: string, batchId?: string): Promise<AssessmentCatalog> {
+  const query = batchId ? `?batchId=${encodeURIComponent(batchId)}` : "";
+  return apiClient<AssessmentCatalog>(`/trainee/assessments/${id}${query}`);
 }
 
-export async function startAssessmentAttempt(id: string): Promise<{ attempt: AssessmentAttemptView }> {
+export async function startAssessmentAttempt(id: string, batchId?: string): Promise<{ attempt: AssessmentAttemptView }> {
   return apiClient<{ attempt: AssessmentAttemptView }>(`/trainee/assessments/${id}/attempts`, {
     method: "POST",
+    body: batchId ? { batchId } : {},
   });
 }
 

@@ -227,6 +227,7 @@ export function LearnWorkspace({ view, batchId, currentType, currentId, onViewCh
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const [celebrate, setCelebrate] = useState(false);
   const activeRef = useRef<HTMLAnchorElement | null>(null);
   const advanceTimer = useRef<number | null>(null);
@@ -287,7 +288,12 @@ export function LearnWorkspace({ view, batchId, currentType, currentId, onViewCh
   }
 
   async function complete() {
-    if (!current || current.status === "LOCKED" || current.type === "QUIZ" || current.type === "ASSIGNMENT") {
+    if (!current || current.type === "QUIZ" || current.type === "ASSIGNMENT") {
+      setError("This item is finished from its own page, not with Mark complete.");
+      return;
+    }
+    if (current.status === "LOCKED") {
+      setError(lockCopyForItem(current, path) || "This lesson is still locked.");
       return;
     }
     setPending(true);
@@ -296,6 +302,8 @@ export function LearnWorkspace({ view, batchId, currentType, currentId, onViewCh
       const nextView = await completeTraineeItem(current.type, current.id, batchId);
       onViewChange(nextView);
       requestCourseReviewCheck();
+      setToast("Marked complete");
+      window.setTimeout(() => setToast(null), 2200);
       setCelebrate(true);
       if (celebrateTimer.current !== null) {
         window.clearTimeout(celebrateTimer.current);
@@ -303,7 +311,9 @@ export function LearnWorkspace({ view, batchId, currentType, currentId, onViewCh
       celebrateTimer.current = window.setTimeout(() => setCelebrate(false), 1200);
       goToNextStep(current, nextView);
     } catch (err: unknown) {
-      setError(err instanceof ApiClientError ? err.message : "Unable to save completion");
+      const message = err instanceof ApiClientError ? err.message : "Unable to save completion";
+      setError(message);
+      setToast(null);
     } finally {
       setPending(false);
     }
@@ -320,6 +330,11 @@ export function LearnWorkspace({ view, batchId, currentType, currentId, onViewCh
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col bg-[#f6f7fb] md:flex-row">
+      {toast ? (
+        <div role="status" className="fixed right-4 bottom-4 z-50 rounded-xl bg-slate-900 px-4 py-2.5 text-sm text-white shadow-lg">
+          {toast}
+        </div>
+      ) : null}
       {celebrate ? (
         <div className="pointer-events-none absolute inset-0 z-20 flex items-start justify-center pt-24">
           <div className="lms-check-pop flex items-center gap-2 rounded-full bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-emerald-600/20">
@@ -410,10 +425,14 @@ export function LearnWorkspace({ view, batchId, currentType, currentId, onViewCh
               )}
             </div>
 
-            {error ? <p className="text-sm text-red-700">{error}</p> : null}
+            {error ? (
+              <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert">
+                {error}
+              </p>
+            ) : null}
 
             {current.status !== "LOCKED" ? (
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="sticky bottom-3 z-30 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white/95 px-3 py-3 shadow-lg shadow-slate-900/5 backdrop-blur">
                 {current.type !== "QUIZ" && current.type !== "ASSIGNMENT" ? (
                   <button
                     type="button"

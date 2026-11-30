@@ -11,6 +11,7 @@ import {
   BookOpen,
   CalendarDays,
   ChevronDown,
+  ClipboardCheck,
   Clock3,
   Inbox,
   LayoutDashboard,
@@ -65,8 +66,9 @@ const TRAINER_NAV: NavSection[] = [
     id: "work",
     label: "Your work",
     items: [
-      { href: "/trainer/grading", label: "Needs grading", hint: "Quizzes waiting on you", icon: Inbox, badge: "grading" },
+      { href: "/trainer/grading", label: "Grading", hint: "Assignments and quizzes to review", icon: Inbox, badge: "grading" },
       { href: "/trainer/assignments", label: "Assignments", hint: "Tasks & submissions", icon: ListChecks },
+      { href: "/trainer/audits", label: "Audit Report", hint: "Call & chat quality audits", icon: ClipboardCheck },
     ],
   },
   {
@@ -143,6 +145,9 @@ export function TrainerShell({ title, user: userProp, actions, hideHeader = fals
   const profileRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (user.role !== "TRAINER") {
+      return;
+    }
     let cancelled = false;
     function refresh() {
       getGradingCount()
@@ -161,7 +166,7 @@ export function TrainerShell({ title, user: userProp, actions, hideHeader = fals
       window.clearInterval(timer);
       window.removeEventListener(GRADING_CHANGED_EVENT, refresh);
     };
-  }, [pathname]);
+  }, [pathname, user.role]);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -419,7 +424,7 @@ export function TrainerShell({ title, user: userProp, actions, hideHeader = fals
                   </Link>
                   <SignOutButton className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-slate-600 transition duration-150 hover:bg-slate-50">
                     <LogOut className="h-4 w-4" />
-                    Logout
+                    Log out
                   </SignOutButton>
                 </div>
               </div>

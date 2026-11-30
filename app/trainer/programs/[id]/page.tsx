@@ -11,6 +11,7 @@ import { programAllowsBuilder, programAllowsTrainerDelete } from "@/lib/programs
 import { primaryButtonClass, secondaryButtonClass } from "@/lib/ui/form-classes";
 import { DeleteProgramDialog, deleteCourseButtonClass } from "@/features/programs/delete-program-dialog";
 import { DuplicateProgramDialog } from "@/features/programs/duplicate-program-dialog";
+import { TeamLeadFeedbackPanel } from "@/features/programs/team-lead-feedback-panel";
 import { useAuth } from "@/providers/auth-provider";
 import type { ProgramTree } from "@/types/program";
 
@@ -82,6 +83,7 @@ export default function ProgramPreviewPage() {
             </div>
           ) : null}
           <ProgramReview program={program} viewer="trainer" />
+          <TeamLeadFeedbackPanel programId={program.id} />
         </div>
       ) : error ? null : (
         <p className="text-sm text-slate-500">Loading preview…</p>

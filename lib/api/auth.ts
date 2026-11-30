@@ -11,6 +11,8 @@ export async function login(email: string, password: string): Promise<LoginRespo
   return apiClient<LoginResponse>("/auth/login", {
     method: "POST",
     body: { email, password },
+    // Transient DB/proxy blips right after boot or under pool pressure.
+    retry: 2,
   });
 }
 

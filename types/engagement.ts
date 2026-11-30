@@ -119,6 +119,7 @@ export type NotificationItem = {
   title: string;
   body: string;
   programTitle: string | null;
+  batchName?: string | null;
   createdAt: string;
   read: boolean;
   href: string;

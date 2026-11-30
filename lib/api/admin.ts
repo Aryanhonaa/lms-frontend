@@ -32,6 +32,7 @@ export type AdminTraineeProgram = {
   status: string;
   enrolledAt: string;
   enrolledBy: { id: string; name: string; email: string } | null;
+  batch: { id: string; name: string } | null;
   progress: ProgressView;
 };
 
@@ -45,8 +46,9 @@ export async function getAdminTrainee(userId: string): Promise<{
 export async function createAdminUser(input: {
   name: string;
   email: string;
-  role: "ADMIN" | "TRAINER" | "TRAINEE";
+  role: "ADMIN" | "TRAINER" | "TRAINEE" | "TEAM_LEAD";
   password: string;
+  teamName?: string;
 }): Promise<{ user: AdminDirectoryUser }> {
   return apiClient<{ user: AdminDirectoryUser }>("/admin/users", {
     method: "POST",
@@ -60,7 +62,7 @@ export async function deleteAdminUser(userId: string): Promise<{ deleted: true }
 
 export async function updateAdminUser(
   userId: string,
-  input: { name: string; email: string; password?: string },
+  input: { name: string; email: string; password?: string; isActive?: boolean; canHandOver?: boolean; teamName?: string },
 ): Promise<{ user: AdminDirectoryUser }> {
   const id = encodeURIComponent(userId.trim());
   return apiClient<{ user: AdminDirectoryUser }>(`/admin/users/${id}/update`, {

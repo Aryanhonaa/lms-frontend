@@ -21,6 +21,9 @@ export function formatRoleLabel(role: AuthUser["role"]): string {
   if (role === "TRAINER") {
     return "Trainer";
   }
+  if (role === "TEAM_LEAD") {
+    return "Team Lead";
+  }
   return "Trainee";
 }
 

@@ -23,6 +23,15 @@ export function CourseOutcomeBadge({
 }
 
 export function CourseOutcomePanel({ course, compact = false }: { course: CourseOutcomeView; compact?: boolean }) {
+  if (course.awaitingReview) {
+    return (
+      <div className="rounded-xl bg-amber-50 px-3 py-3 text-sm text-amber-950">
+        <p className="font-semibold">Awaiting review</p>
+        <p className="mt-1 text-amber-900">A required assessment is submitted and waiting for the trainer.</p>
+      </div>
+    );
+  }
+
   if (course.outcome === "PENDING") {
     return null;
   }

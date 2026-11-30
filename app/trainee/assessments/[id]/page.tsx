@@ -15,11 +15,12 @@ export default function TraineeAssessmentDetailPage() {
   const params = useParams<{ id: string }>();
   const searchParams = useSearchParams();
   const openAnswerReview = searchParams.get("review") === "answers";
+  const batchId = searchParams.get("batchId") ?? undefined;
   const [catalog, setCatalog] = useState<AssessmentCatalog | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    getTraineeAssessment(params.id)
+    getTraineeAssessment(params.id, batchId)
       .then((payload) => {
         setCatalog(payload);
         setError(null);
@@ -27,7 +28,7 @@ export default function TraineeAssessmentDetailPage() {
       .catch((err: unknown) => {
         setError(err instanceof ApiClientError ? err.message : "Unable to load assessment");
       });
-  }, [params.id]);
+  }, [params.id, batchId]);
 
   if (!user) {
     return null;
@@ -37,7 +38,12 @@ export default function TraineeAssessmentDetailPage() {
       <LearnReturnLink />
       {error ? <p className="px-8 py-6 text-sm text-red-600">{error}</p> : null}
       {catalog ? (
-        <AssessmentTaker catalog={catalog} onCatalogChange={setCatalog} autoOpenReview={openAnswerReview} />
+        <AssessmentTaker
+          catalog={catalog}
+          batchId={batchId ?? catalog.assessment.batchId}
+          onCatalogChange={setCatalog}
+          autoOpenReview={openAnswerReview}
+        />
       ) : null}
     </TraineeShell>
   );

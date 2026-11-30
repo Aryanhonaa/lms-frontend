@@ -93,11 +93,11 @@ export async function listAnnouncements(role: "trainee" | "trainer" | "admin"): 
   return apiClient(`/${role}/announcements`);
 }
 
-export async function getNotificationInbox(role: "trainee" | "trainer"): Promise<NotificationInbox> {
+export async function getNotificationInbox(role: "trainee" | "trainer" | "team-lead"): Promise<NotificationInbox> {
   return apiClient(`/${role}/notifications`);
 }
 
-export async function markNotificationsRead(role: "trainee" | "trainer", ids?: string[]): Promise<NotificationInbox> {
+export async function markNotificationsRead(role: "trainee" | "trainer" | "team-lead", ids?: string[]): Promise<NotificationInbox> {
   return apiClient(`/${role}/notifications/read`, { method: "POST", body: ids ? { ids } : {} });
 }
 

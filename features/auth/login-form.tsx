@@ -44,8 +44,12 @@ export function LoginForm() {
         setFormError("Invalid email or password");
         return;
       }
+      if (error instanceof ApiClientError && error.status >= 500) {
+        setFormError("The server could not sign you in. This is not a wrong password. Try again in a moment.");
+        return;
+      }
 
-      setFormError("Unable to sign in. Try again.");
+      setFormError("Unable to reach the server. Check your connection and try again.");
     }
   }
 

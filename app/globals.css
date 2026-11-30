@@ -39,6 +39,25 @@ textarea:focus-visible {
   outline-offset: 2px;
 }
 
+@keyframes grading-slide-in {
+  from {
+    transform: translateX(1.5rem);
+  }
+  to {
+    transform: none;
+  }
+}
+
+.grading-slide-in {
+  animation: grading-slide-in 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grading-slide-in {
+    animation: none;
+  }
+}
+
 @keyframes lms-fade-up {
   from {
     opacity: 0;
@@ -52,6 +71,17 @@ textarea:focus-visible {
 
 .lms-fade-up {
   animation: lms-fade-up 220ms ease-out both;
+}
+
+@keyframes lms-swot-expand {
+  from {
+    opacity: 0.55;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 @keyframes lms-check-pop {

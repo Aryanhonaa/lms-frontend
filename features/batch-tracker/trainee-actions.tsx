@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Dialog } from "@/components/ui/dialog";
+import { useAuth } from "@/providers/auth-provider";
 import { RequiredMark } from "@/components/ui/required-mark";
 import {
   handOver,
@@ -294,10 +295,16 @@ export function HandoverDialog({
   onClose: () => void;
   onDone: () => void;
 }) {
+  const { user } = useAuth();
   const [teams, setTeams] = useState<Team[] | null>(null);
   const [selected, setSelected] = useState<string[]>(preselected);
+  const [teamId, setTeamId] = useState("");
+  const [overrideReason, setOverrideReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const needsOverride =
+    user?.role === "SUPER_ADMIN" &&
+    candidates.some((row) => selected.includes(row.enrollmentId) && !row.certified);
 
   useEffect(() => {
     if (!open) {
@@ -328,6 +335,10 @@ export function HandoverDialog({
       setError("Choose a team and at least one trainee.");
       return;
     }
+    if (needsOverride && overrideReason.trim().length < 8) {
+      setError("Add an override reason of at least 8 characters. These trainees are not certified yet.");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -335,6 +346,7 @@ export function HandoverDialog({
         enrollmentIds: selected,
         teamId,
         date: String(data.get("date") ?? "") || undefined,
+        ...(needsOverride ? { overrideReason: overrideReason.trim() } : {}),
       });
       onDone();
     } catch (err: unknown) {
@@ -351,7 +363,7 @@ export function HandoverDialog({
   return (
     <Dialog
       open={open}
-      title="Hand over to the sales floor"
+      title="Hand over"
       onClose={onClose}
       footer={
         <Footer
@@ -363,25 +375,34 @@ export function HandoverDialog({
       }
     >
       <form id="handover-form" className="space-y-4" onSubmit={onSubmit}>
-        {teams !== null && teams.length === 0 ? (
+        {teams !== null && teams.filter((team) => team.teamLead).length === 0 ? (
           <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">
-            No teams yet.{" "}
-            {canManageTeams ? "Add teams under Settings → Sales teams first." : "Ask an admin to add sales teams first."}
+            No teams yet. Create a Team Lead and give them a team name under Users. That team appears here, and its Team Lead can open the trainee.
           </p>
         ) : null}
         <label className={labelClass}>
           Team <RequiredMark />
-          <select name="teamId" required className={`${fieldClass} mt-1 font-normal normal-case`} defaultValue="">
+          <select
+            name="teamId"
+            required
+            value={teamId}
+            onChange={(event) => setTeamId(event.target.value)}
+            className={`${fieldClass} mt-1 font-normal normal-case`}
+          >
             <option value="" disabled>
               {teams === null ? "Loading teams…" : "Choose a team"}
             </option>
-            {(teams ?? []).map((team) => (
+            {(teams ?? []).filter((team) => team.teamLead).map((team) => (
               <option key={team.id} value={team.id}>
-                {team.name}
-                {team.supervisorName ? ` · ${team.supervisorName}` : ""}
+                {team.name} · {team.teamLead?.name}
               </option>
             ))}
           </select>
+          <span className="mt-1 block text-xs font-normal normal-case text-slate-500">
+            {teams?.find((team) => team.id === teamId)?.teamLead
+              ? `${teams.find((team) => team.id === teamId)?.teamLead?.name} can view these trainees after handover.`
+              : "Pick the team created with the Team Lead."}
+          </span>
         </label>
         <label className={labelClass}>
           Handover date
@@ -394,9 +415,13 @@ export function HandoverDialog({
           />
         </label>
         <fieldset>
-          <legend className={labelClass}>Certified trainees</legend>
+          <legend className={labelClass}>{user?.role === "SUPER_ADMIN" ? "Trainees" : "Certified trainees"}</legend>
           {candidates.length === 0 ? (
-            <p className="mt-2 text-sm text-slate-500">Everyone certified in this batch has been handed over.</p>
+            <p className="mt-2 text-sm text-slate-500">
+              {user?.role === "SUPER_ADMIN"
+                ? "Everyone still in this batch has been handed over."
+                : "Hand over opens after a trainee is certified. None are certified yet."}
+            </p>
           ) : (
             <ul className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200">
               {candidates.map((row) => (
@@ -408,7 +433,10 @@ export function HandoverDialog({
                       onChange={() => toggle(row.enrollmentId)}
                       className="h-4 w-4 rounded border-slate-300 accent-violet-600"
                     />
-                    <span className="flex-1 text-slate-900">{row.trainee.name}</span>
+                    <span className="flex-1 text-slate-900">
+                      {row.trainee.name}
+                      {row.certified ? "" : " · not certified"}
+                    </span>
                     <span className="text-xs text-slate-400">{row.trainee.email}</span>
                   </label>
                 </li>
@@ -416,6 +444,18 @@ export function HandoverDialog({
             </ul>
           )}
         </fieldset>
+        {needsOverride ? (
+          <label className={labelClass}>
+            Override reason <RequiredMark />
+            <textarea
+              value={overrideReason}
+              onChange={(event) => setOverrideReason(event.target.value)}
+              rows={3}
+              className={`${fieldClass} mt-1 font-normal normal-case`}
+              placeholder="Why this trainee can be handed over before completing the course"
+            />
+          </label>
+        ) : null}
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
       </form>
     </Dialog>

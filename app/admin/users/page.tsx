@@ -23,6 +23,7 @@ import {
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/empty-state";
 import { UserAvatar } from "@/components/user-avatar";
 import { getAdminUsers } from "@/lib/api/auth";
+import { listTeamLeadOptions } from "@/lib/api/team-lead";
 import { ApiClientError } from "@/lib/api/client";
 import { useAdminChrome } from "@/components/admin-shell";
 import { useAuth } from "@/providers/auth-provider";
@@ -35,6 +36,7 @@ const ROLE_BADGE: Record<string, string> = {
   ADMIN: "bg-slate-100 text-slate-700",
   TRAINER: "bg-sky-50 text-sky-800",
   TRAINEE: "bg-emerald-50 text-emerald-800",
+  TEAM_LEAD: "bg-amber-50 text-amber-800",
 };
 
 function UsersDirectory() {
@@ -48,6 +50,7 @@ function UsersDirectory() {
   const [createOpen, setCreateOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<DeletableUser | null>(null);
   const [pendingEdit, setPendingEdit] = useState<EditableUser | null>(null);
+  const [traineeCounts, setTraineeCounts] = useState<Map<string, number>>(new Map());
 
   useEffect(() => {
     getAdminUsers()
@@ -59,6 +62,15 @@ function UsersDirectory() {
         setError(err instanceof ApiClientError ? err.message : "Unable to load users");
       });
   }, []);
+
+  useEffect(() => {
+    if (roleFilter !== "TEAM_LEAD") {
+      return;
+    }
+    listTeamLeadOptions()
+      .then((payload) => setTraineeCounts(new Map(payload.teamLeads.map((lead) => [lead.id, lead.traineeCount]))))
+      .catch(() => setTraineeCounts(new Map()));
+  }, [roleFilter]);
 
   const visible = useMemo(() => {
     if (!users) {
@@ -83,7 +95,9 @@ function UsersDirectory() {
         ? "Trainers"
         : roleFilter === "TRAINEE"
           ? "Trainees"
-          : "Users";
+          : roleFilter === "TEAM_LEAD"
+            ? "Team Leads"
+            : "Users";
   const addLabel =
     roleFilter === "ADMIN"
       ? "+ Add Admin"
@@ -91,13 +105,17 @@ function UsersDirectory() {
         ? "+ Add Trainer"
         : roleFilter === "TRAINEE"
           ? "+ Add Trainee"
-          : "+ Add User";
+          : roleFilter === "TEAM_LEAD"
+            ? "+ Add Team Lead"
+            : "+ Add User";
   const subtitle =
     roleFilter === "ADMIN"
       ? "Platform admins who can review programs and manage trainers and trainees."
       : "People with access to the platform.";
-  const defaultRole: CreatableRole | undefined =
-    roleFilter === "TRAINER" || roleFilter === "TRAINEE" || roleFilter === "ADMIN" ? roleFilter : undefined;
+  const defaultRole: CreatableRole =
+    roleFilter === "TRAINER" || roleFilter === "ADMIN" || roleFilter === "TRAINEE" || roleFilter === "TEAM_LEAD"
+      ? roleFilter
+      : "TRAINEE";
 
   return (
     <>
@@ -133,13 +151,16 @@ function UsersDirectory() {
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
+                  {roleFilter === "TEAM_LEAD" ? (
+                    <span className="text-sm text-slate-600">{traineeCounts.get(item.id) ?? 0} trainees</span>
+                  ) : null}
                   <span
                     className={`rounded-full px-2.5 py-1 text-xs font-medium tracking-wide uppercase ${ROLE_BADGE[item.role] ?? "bg-slate-50 text-slate-600"}`}
                   >
                     {item.role.replaceAll("_", " ")}
                   </span>
                   {user && canEditRole(user.role, item.role) ? (
-                    <button type="button" className={editUserButtonClass} onClick={() => setPendingEdit(item)}>
+                    <button type="button" className={editUserButtonClass} onClick={() => setPendingEdit({ ...item, teamName: item.teamName })}>
                       Edit
                     </button>
                   ) : null}
@@ -170,6 +191,7 @@ function UsersDirectory() {
                 createdAt: created.createdAt,
                 isActive: created.isActive,
                 updatedAt: created.updatedAt,
+                teamName: created.teamName ?? null,
               };
               return current ? [...current, row] : [row];
             });
@@ -193,6 +215,7 @@ function UsersDirectory() {
                     avatarUrl: updated.avatarUrl ?? row.avatarUrl,
                     isActive: updated.isActive,
                     updatedAt: updated.updatedAt,
+                    teamName: updated.teamName ?? row.teamName,
                   }
                 : row,
             ) ?? null,

@@ -5,16 +5,17 @@ function formatWhen(value: string): string {
 }
 
 function audienceLabel(item: AnnouncementItem): string {
+  const batch = item.batch?.name;
+  if (item.audience === "TRAINEES_SELECTED") {
+    const count = item.recipients.length;
+    const who = count > 0 ? `${count} trainee${count === 1 ? "" : "s"}` : null;
+    return [batch ?? "Batch", who].filter(Boolean).join(" · ");
+  }
+  if (batch) {
+    return batch;
+  }
   if (item.audience === "PROGRAM") {
     return item.program?.title ?? "Program";
-  }
-  if (item.audience === "TRAINEES_SELECTED") {
-    const batch = item.batch?.name ?? "Batch";
-    const count = item.recipients.length;
-    if (count > 0) {
-      return `${batch} · ${count} trainee${count === 1 ? "" : "s"}`;
-    }
-    return batch;
   }
   return item.audience.toLowerCase().replaceAll("_", " ");
 }
@@ -38,6 +39,9 @@ export function AnnouncementList({
             <h3 className="text-sm font-medium text-slate-900">{item.title}</h3>
             <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">{audienceLabel(item)}</p>
           </div>
+          {item.batch && item.program ? (
+            <p className="mt-1 text-xs text-slate-500">{item.program.title}</p>
+          ) : null}
           <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{item.body}</p>
           {item.audience === "TRAINEES_SELECTED" && item.recipients.length > 0 ? (
             <p className="mt-2 text-xs text-slate-500">To {item.recipients.map((person) => person.name).join(", ")}</p>

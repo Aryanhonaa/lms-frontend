@@ -9,6 +9,7 @@ const ROLE_HOME = {
   trainer: "/trainer",
   trainee: "/trainee",
   admin: "/admin",
+  "team-lead": "/team-lead",
 } as const;
 
 type RoleHome = keyof typeof ROLE_HOME;
@@ -104,6 +105,34 @@ export function breadcrumbsForPath(pathname: string, entityLabel?: string): Brea
   const home = ROLE_HOME[role];
   if (parts.length === 1) {
     return [];
+  }
+
+  if (role === "trainer" && parts[1] === "given-assignments") {
+    const current = parts[2] === "new" ? "New assignment" : entityLabel ?? "Assignment";
+    return [
+      { href: home, label: "Dashboard" },
+      { href: "/trainer/assignments", label: "Assignments" },
+      { href: pathname, label: current },
+    ];
+  }
+
+  if (role === "trainee" && parts[1] === "assignments" && parts[2] === "given") {
+    return [
+      { href: home, label: "Home" },
+      { href: "/trainee/assignments", label: "Assignments" },
+      { href: pathname, label: entityLabel ?? "Assignment" },
+    ];
+  }
+
+  if (role === "admin" && parts[1] === "given-assignments") {
+    const crumbs: BreadcrumbCrumb[] = [
+      { href: home, label: "Dashboard" },
+      { href: "/admin/given-assignments", label: "Trainer assignments" },
+    ];
+    if (parts[2]) {
+      crumbs.push({ href: pathname, label: entityLabel ?? "Assignment" });
+    }
+    return crumbs;
   }
 
   const crumbs: BreadcrumbCrumb[] = [{ href: home, label: role === "trainee" ? "Home" : "Dashboard" }];

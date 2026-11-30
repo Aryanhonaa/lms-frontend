@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   CalendarDays,
@@ -97,18 +97,18 @@ function FunnelInline({ funnel, status }: { funnel: BatchFunnel; status: Tracker
   const reached = status !== "UPCOMING";
   const steps = [
     { label: "Received", value: funnel.actualHc, show: true },
-    { label: "Day 7", value: funnel.day7Hc, show: reached && funnel.day7Locked },
+    { label: "Day 7", value: funnel.day7Hc, show: reached },
     { label: "Certified", value: funnel.certified, show: funnel.appeared > 0 },
-    { label: "Handed over", value: funnel.handover, show: funnel.certified > 0 },
+    { label: "Handover", value: funnel.handover, show: funnel.certified > 0 },
   ];
   return (
-    <ol className="grid w-[13rem] grid-cols-4 items-start gap-1 text-sm">
+    <ol className="grid w-[15rem] grid-cols-4 items-start gap-1 text-sm">
       {steps.map((step) => (
         <li key={step.label} className="min-w-0 text-center leading-tight">
           <span className={`block font-semibold tabular-nums ${step.show ? "text-slate-900" : "text-slate-300"}`}>
             {step.show ? step.value : "–"}
           </span>
-          <span className="block truncate text-[10px] text-slate-400">{step.label}</span>
+          <span className="block text-[10px] leading-tight text-slate-400">{step.label}</span>
         </li>
       ))}
     </ol>
@@ -175,7 +175,8 @@ function BatchRow({
             ))}
           </div>
           <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
-            {batch.funnel.actualHc} trainee{batch.funnel.actualHc === 1 ? "" : "s"}
+            {batch.rosterCount ?? batch.funnel.actualHc} trainee{(batch.rosterCount ?? batch.funnel.actualHc) === 1 ? "" : "s"}
+            {(batch.upcomingCount ?? 0) > 0 ? ` · ${batch.upcomingCount} upcoming` : ""}
           </p>
         </div>
         <p className="min-w-0 truncate text-sm text-slate-600">{trainerNames(batch)}</p>
@@ -270,6 +271,7 @@ export function BatchTrackerBoard({ role, basePath, emptyHint }: Props) {
   const [enrollBatch, setEnrollBatch] = useState<ProgramBatch | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TrackerBatch | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const loadSeq = useRef(0);
   const canCreate = role === "trainer" && Boolean(user);
 
   const setParam = useCallback(
@@ -296,7 +298,8 @@ export function BatchTrackerBoard({ role, basePath, emptyHint }: Props) {
   }, [filters.q, search, setParam]);
 
   useEffect(() => {
-    let cancelled = false;
+    const seq = loadSeq.current + 1;
+    loadSeq.current = seq;
     const bounds = filters.month ? monthBounds(filters.month) : null;
     getBatchTracker(role, {
       q: filters.q,
@@ -308,19 +311,16 @@ export function BatchTrackerBoard({ role, basePath, emptyHint }: Props) {
       to: bounds?.to,
     })
       .then((payload) => {
-        if (!cancelled) {
+        if (seq === loadSeq.current) {
           setData(payload);
           setError(null);
         }
       })
       .catch((err: unknown) => {
-        if (!cancelled) {
+        if (seq === loadSeq.current) {
           setError(err instanceof ApiClientError ? err.message : "Unable to load the batch tracker.");
         }
       });
-    return () => {
-      cancelled = true;
-    };
   }, [filters, reloadKey, role]);
 
   const summary = data?.summary;
@@ -738,8 +738,29 @@ export function BatchTrackerBoard({ role, basePath, emptyHint }: Props) {
               programTitle={enrollBatch.courses?.map((course) => course.title).join(" · ") || "Courses"}
               batchId={enrollBatch.id}
               batchName={enrollBatch.name}
+              batchStart={enrollBatch.startDate}
               onClose={() => setEnrollBatch(null)}
-              onEnrolled={() => setReloadKey((key) => key + 1)}
+              onEnrolled={(enrolledCount) => {
+                if (enrolledCount > 0) {
+                  setData((current) => {
+                    if (!current) {
+                      return current;
+                    }
+                    return {
+                      ...current,
+                      batches: current.batches.map((batch) =>
+                        batch.id === enrollBatch.id
+                          ? {
+                              ...batch,
+                              funnel: { ...batch.funnel, actualHc: batch.funnel.actualHc + enrolledCount },
+                            }
+                          : batch,
+                      ),
+                    };
+                  });
+                }
+                setReloadKey((key) => key + 1);
+              }}
             />
           ) : null}
         </>

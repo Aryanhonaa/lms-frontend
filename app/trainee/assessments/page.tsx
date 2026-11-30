@@ -16,23 +16,44 @@ function answersReady(item: AssessmentCatalog): boolean {
   return Boolean(item.assessment.answersVisible) && item.attempts.some((row) => row.status !== "IN_PROGRESS");
 }
 
+function quizContext(item: AssessmentCatalog): string {
+  const score = item.latestScore ?? item.bestScore;
+  return [
+    item.assessment.programTitle,
+    item.assessment.batchName,
+    score !== null && score !== undefined ? `your score ${Math.round(score)}%` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 export default function TraineeAssessmentsPage() {
   const { user } = useAuth();
-  const [assessments, setAssessments] = useState<AssessmentCatalog[]>([]);
+  const [assessments, setAssessments] = useState<AssessmentCatalog[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
     listTraineeAssessments()
       .then((payload) => {
-        setAssessments(payload.assessments);
-        setError(null);
+        if (!cancelled) {
+          setAssessments(payload.assessments);
+          setError(null);
+        }
       })
       .catch((err: unknown) => {
-        setError(err instanceof ApiClientError ? err.message : "Unable to load quizzes");
+        if (!cancelled) {
+          setAssessments([]);
+          setError(err instanceof ApiClientError ? err.message : "Unable to load quizzes");
+        }
       });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const reviewable = useMemo(() => assessments.filter(answersReady), [assessments]);
+  const loaded = assessments ?? [];
+  const reviewable = useMemo(() => loaded.filter(answersReady), [loaded]);
 
   if (!user) {
     return null;
@@ -77,10 +98,7 @@ export default function TraineeAssessmentsPage() {
                       ) : null}
                     </div>
                     <p className="mt-2 font-semibold text-slate-900">{item.assessment.title}</p>
-                    <p className="mt-1 text-sm text-slate-500">
-                      {item.assessment.location}
-                      {item.bestScore !== null ? ` · your score ${item.bestScore}%` : ""}
-                    </p>
+                    <p className="mt-1 text-sm text-slate-500">{quizContext(item)}</p>
                   </div>
                   <Link
                     href={`/trainee/assessments/${item.assessment.id}?review=answers`}
@@ -102,18 +120,23 @@ export default function TraineeAssessmentsPage() {
             <p className="mt-1 text-sm text-slate-500">Check what&apos;s ready, locked, or already done.</p>
           </div>
           {error ? <p className="px-5 py-4 text-sm text-red-600">{error}</p> : null}
-          {assessments.length === 0 && !error ? (
+          {assessments === null && !error ? (
+            <div className="space-y-3 px-5 py-6">
+              <div className="h-14 animate-pulse rounded-xl bg-slate-100" />
+              <div className="h-14 animate-pulse rounded-xl bg-slate-100" />
+            </div>
+          ) : loaded.length === 0 && !error ? (
             <p className="px-5 py-6 text-sm text-slate-500">
               No quizzes yet. They&apos;ll appear here as you move through your journey.
             </p>
           ) : (
             <ul className="divide-y divide-slate-100">
-              {assessments.map((item) => {
+              {loaded.map((item) => {
                 const locked = item.assessment.status === "LOCKED";
                 const ready = answersReady(item);
                 return (
                   <li
-                    key={item.assessment.id}
+                    key={`${item.assessment.id}:${item.assessment.batchId ?? "batch"}`}
                     className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="min-w-0">
@@ -139,10 +162,7 @@ export default function TraineeAssessmentsPage() {
                         )}
                       </div>
                       <p className="mt-2 font-semibold text-slate-900">{item.assessment.title}</p>
-                      <p className="mt-1 text-sm text-slate-500">
-                        {item.assessment.location}
-                        {item.bestScore !== null ? ` · best ${item.bestScore}%` : ""}
-                      </p>
+                      <p className="mt-1 text-sm text-slate-500">{quizContext(item)}</p>
                       {ready ? (
                         <p className="mt-1.5 text-sm text-teal-700">Your trainer released answer review for this quiz.</p>
                       ) : null}
@@ -156,8 +176,8 @@ export default function TraineeAssessmentsPage() {
                     <Link
                       href={
                         ready
-                          ? `/trainee/assessments/${item.assessment.id}?review=answers`
-                          : `/trainee/assessments/${item.assessment.id}`
+                          ? `/trainee/assessments/${item.assessment.id}?review=answers${item.assessment.batchId ? `&batchId=${item.assessment.batchId}` : ""}`
+                          : `/trainee/assessments/${item.assessment.id}${item.assessment.batchId ? `?batchId=${item.assessment.batchId}` : ""}`
                       }
                       className={ready || !locked ? traineePrimaryCtaClass : traineeSecondaryCtaClass}
                     >

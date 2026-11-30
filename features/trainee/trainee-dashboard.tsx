@@ -25,6 +25,7 @@ import { useTraineeEnrollment } from "@/hooks/use-trainee-enrollment";
 import { getTraineeDashboard } from "@/lib/api/trainee";
 import { getTraineeLearnView } from "@/lib/api/learning";
 import { ApiClientError } from "@/lib/api/client";
+import { formatScheduleWhen } from "@/lib/datetime/format";
 import {
   courseOptionsFromEnrollments,
   enrollmentFamilyId,
@@ -64,10 +65,6 @@ const EVENT_STYLE: Record<CalendarEventType, { wrap: string; icon: typeof Calend
   ACTIVITY: { wrap: "bg-violet-50 text-violet-700", icon: CalendarDays },
 };
 
-function firstName(name: string): string {
-  return name.trim().split(/\s+/).filter(Boolean)[0] ?? name;
-}
-
 function initialsFromName(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   return parts
@@ -89,7 +86,7 @@ function formatRemaining(minutes: number): string {
 }
 
 function formatWhen(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return formatScheduleWhen(iso);
 }
 
 function formatDue(iso: string | null): string {
@@ -157,7 +154,7 @@ export function TraineeDashboard({ user }: { user: AuthUser }) {
     <div className="lms-fade-up space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[1.65rem] font-semibold tracking-tight text-slate-900">Welcome back, {firstName(user.name)}</h1>
+          <h1 className="text-[1.65rem] font-semibold tracking-tight text-slate-900">Welcome back, {user.name}</h1>
           <p className="mt-1 text-sm text-slate-500">Here&apos;s what&apos;s on your plate today.</p>
         </div>
         <label className="flex items-center gap-2 text-sm text-slate-600">
@@ -239,7 +236,9 @@ function DashboardBody({ dashboard, onRetry }: { dashboard: TraineeDashboard; on
 
       <div className="grid gap-6 xl:grid-cols-12">
         <CourseCard learning={dashboard.currentLearning} error={dashboard.errors.learning} onRetry={onRetry} />
-        <TopStudentCard top={dashboard.topStudent} error={dashboard.errors.topStudent} onRetry={onRetry} />
+        {dashboard.topStudent && dashboard.topStudent.score > 0 ? (
+          <TopStudentCard top={dashboard.topStudent} error={dashboard.errors.topStudent} onRetry={onRetry} />
+        ) : null}
         <UpcomingCard events={dashboard.upcoming} error={dashboard.errors.upcoming} onRetry={onRetry} />
       </div>
 

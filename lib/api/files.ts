@@ -203,7 +203,7 @@ export async function deleteAttachment(attachmentId: string): Promise<void> {
   await apiClient(`/trainer/attachments/${attachmentId}`, { method: "DELETE" });
 }
 
-export type FileAudience = "trainer" | "trainee" | "admin";
+export type FileAudience = "trainer" | "trainee" | "admin" | "team-lead";
 
 export async function getAttachmentAccess(
   role: FileAudience,

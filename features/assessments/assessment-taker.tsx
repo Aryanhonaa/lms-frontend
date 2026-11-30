@@ -34,13 +34,16 @@ function formatRemaining(ms: number): string {
 
 export function AssessmentTaker({
   catalog,
+  batchId,
   onCatalogChange,
   autoOpenReview = false,
 }: {
   catalog: AssessmentCatalog;
+  batchId?: string;
   onCatalogChange: (next: AssessmentCatalog) => void;
   autoOpenReview?: boolean;
 }) {
+  const scopeBatchId = batchId || catalog.assessment.batchId;
   const [attempt, setAttempt] = useState<AssessmentAttemptView | null>(null);
   const [gateOpen, setGateOpen] = useState(false);
   const [index, setIndex] = useState(0);
@@ -95,7 +98,7 @@ export function AssessmentTaker({
         );
         setAttempt(payload.attempt);
         setConfirming(false);
-        onCatalogChange(await getTraineeAssessment(catalog.assessment.id));
+        onCatalogChange(await getTraineeAssessment(catalog.assessment.id, scopeBatchId));
         requestCourseReviewCheck();
       } catch (err: unknown) {
         setError(err instanceof ApiClientError ? err.message : "Unable to submit assessment");
@@ -103,7 +106,7 @@ export function AssessmentTaker({
         setBusy(false);
       }
     },
-    [catalog.assessment.id, onCatalogChange],
+    [catalog.assessment.id, onCatalogChange, scopeBatchId],
   );
 
   useEffect(() => {
@@ -133,7 +136,7 @@ export function AssessmentTaker({
     try {
       const payload = catalog.activeAttemptId
         ? await getAssessmentAttempt(catalog.activeAttemptId)
-        : await startAssessmentAttempt(catalog.assessment.id);
+        : await startAssessmentAttempt(catalog.assessment.id, scopeBatchId);
       setAttempt(payload.attempt);
       setIndex(0);
       setAnswers({});

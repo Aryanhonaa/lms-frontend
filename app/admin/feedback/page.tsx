@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { AdminPageHeader } from "@/features/admin/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/empty-state";
 import { listAdminFeedback, moderateFeedback } from "@/lib/api/engagement";
+import { TeamLeadFeedbackActions } from "@/features/engagement/team-lead-feedback-actions";
+import { listAdminTeamLeadFeedback, type TeamLeadFeedbackItem } from "@/lib/api/team-lead";
 import { ApiClientError } from "@/lib/api/client";
 import type { FeedbackItem, FeedbackModerationStatus } from "@/types/engagement";
 
@@ -20,6 +22,8 @@ export default function AdminFeedbackPage() {
   const [items, setItems] = useState<FeedbackItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<FeedbackModerationStatus | "ALL">("ALL");
+  const [source, setSource] = useState<"TRAINEE" | "TEAM_LEAD">("TRAINEE");
+  const [leadItems, setLeadItems] = useState<TeamLeadFeedbackItem[] | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   function reload(status?: FeedbackModerationStatus) {
@@ -34,8 +38,16 @@ export default function AdminFeedbackPage() {
   }
 
   useEffect(() => {
+    if (source !== "TRAINEE") return;
     reload(filter === "ALL" ? undefined : filter);
-  }, [filter]);
+  }, [filter, source]);
+
+  useEffect(() => {
+    if (source !== "TEAM_LEAD") return;
+    listAdminTeamLeadFeedback()
+      .then((payload) => setLeadItems(payload.feedback))
+      .catch((err: unknown) => setError(err instanceof ApiClientError ? err.message : "Unable to load feedback"));
+  }, [source]);
 
   async function setStatus(id: string, status: FeedbackModerationStatus) {
     setBusyId(id);
@@ -53,8 +65,17 @@ export default function AdminFeedbackPage() {
     <>
       <AdminPageHeader
         title="Feedback"
-        subtitle="Review trainee ratings before they become public on a program."
+        subtitle="Review trainee ratings and Team Lead feedback on courses."
         actions={
+          <div className="flex gap-2">
+          <select
+            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+            value={source}
+            onChange={(event) => setSource(event.target.value as "TRAINEE" | "TEAM_LEAD")}
+          >
+            <option value="TRAINEE">Trainee</option>
+            <option value="TEAM_LEAD">Team Lead</option>
+          </select>
           <select
             className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
             value={filter}
@@ -67,8 +88,41 @@ export default function AdminFeedbackPage() {
               </option>
             ))}
           </select>
+          </div>
         }
       />
+      {source === "TEAM_LEAD" && leadItems ? (
+        leadItems.length === 0 ? (
+          <EmptyState title="No Team Lead feedback" description="Comments from Team Leads on approved courses will show up here." />
+        ) : (
+          <ul className="space-y-3">
+            {leadItems.map((item) => (
+              <li key={item.id} className={`${CARD} px-5 py-4`}>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <p className="text-sm font-medium text-slate-900">
+                    {item.author?.name ?? "Team Lead"} · {item.course?.title ?? "Course"}
+                    {item.rating ? ` · ${item.rating}/5` : ""}
+                  </p>
+                  <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">{item.status.toLowerCase()}</span>
+                </div>
+                <p className="mt-2 text-sm leading-6 text-slate-700">{item.comment}</p>
+                {item.reply ? (
+                  <p className="mt-2 rounded-xl bg-violet-50 px-3 py-2 text-sm text-violet-900">
+                    Trainer reply{item.repliedBy?.name ? ` · ${item.repliedBy.name}` : ""}: {item.reply}
+                  </p>
+                ) : null}
+                <TeamLeadFeedbackActions
+                  item={item}
+                  audience="admin"
+                  onChanged={() => listAdminTeamLeadFeedback().then((payload) => setLeadItems(payload.feedback))}
+                />
+              </li>
+            ))}
+          </ul>
+        )
+      ) : null}
+      {source === "TEAM_LEAD" ? null : (
+      <>
       {error ? <ErrorState message={error} /> : null}
       {items === null && !error ? <LoadingState /> : null}
       {items && items.length === 0 ? (
@@ -108,6 +162,8 @@ export default function AdminFeedbackPage() {
           </ul>
         </section>
       ) : null}
+      </>
+      )}
     </>
   );
 }

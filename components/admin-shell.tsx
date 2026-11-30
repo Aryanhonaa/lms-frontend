@@ -16,6 +16,7 @@ import {
   Clock3,
   GraduationCap,
   LayoutDashboard,
+  ListChecks,
   LogOut,
   Megaphone,
   Menu,
@@ -51,48 +52,112 @@ type NavChild = { href: string; label: string };
 type NavItem = {
   href: string;
   label: string;
+  hint?: string;
   icon: typeof LayoutDashboard;
   exact?: boolean;
   children?: readonly NavChild[];
 };
+type NavSection = {
+  id: string;
+  label: string;
+  items: NavItem[];
+};
 
-const SUPER_ADMIN_NAV: NavItem[] = [
-  { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
-  { href: "/admin/courses", label: "Courses", icon: BookOpen },
-  { href: "/admin/batch-tracker", label: "Batch Tracker", icon: BarChart3 },
-  { href: "/admin/usage", label: "App Usage", icon: Clock3 },
+const SUPER_ADMIN_NAV: NavSection[] = [
   {
-    href: "/admin/users",
-    label: "Users",
-    icon: Users,
-    children: [
-      { href: "/admin/users", label: "All users" },
-      { href: "/admin/users?role=ADMIN", label: "Admins" },
-      { href: "/admin/users?role=TRAINER", label: "Trainers" },
-      { href: "/admin/users?role=TRAINEE", label: "Trainees" },
+    id: "overview",
+    label: "Overview",
+    items: [
+      { href: "/admin", label: "Dashboard", hint: "Today across the academy", icon: LayoutDashboard, exact: true },
+      { href: "/admin/calendar", label: "Calendar", hint: "Sessions and deadlines", icon: CalendarDays },
     ],
   },
-  { href: "/admin/approvals", label: "Material Approvals", icon: ClipboardCheck },
-  { href: "/admin/calendar", label: "Calendar", icon: CalendarDays },
-  { href: "/admin/leaderboard", label: "Leaderboard", icon: GraduationCap },
-  { href: "/admin/announcements", label: "Announcements", icon: Megaphone },
-  { href: "/admin/feedback", label: "Feedback", icon: MessageSquare },
-  { href: "/admin/certificates", label: "Certificates", icon: Award },
-  { href: "/admin/settings", label: "Settings", icon: Settings },
+  {
+    id: "training",
+    label: "Training",
+    items: [
+      { href: "/admin/courses", label: "Courses", hint: "Published and in review", icon: BookOpen },
+      { href: "/admin/given-assignments", label: "Trainer assignments", hint: "Tasks trainers have set", icon: ListChecks },
+      { href: "/admin/approvals", label: "Material Approvals", hint: "Courses waiting for review", icon: ClipboardCheck },
+      { href: "/admin/batch-tracker", label: "Batch Tracker", hint: "Runs, courses, and progress", icon: BarChart3 },
+    ],
+  },
+  {
+    id: "people",
+    label: "People",
+    items: [
+      {
+        href: "/admin/users",
+        label: "Users",
+        hint: "Admins, trainers, trainees, team leads",
+        icon: Users,
+        children: [
+          { href: "/admin/users", label: "All users" },
+          { href: "/admin/users?role=ADMIN", label: "Admins" },
+          { href: "/admin/users?role=TRAINER", label: "Trainers" },
+          { href: "/admin/users?role=TRAINEE", label: "Trainees" },
+          { href: "/admin/users?role=TEAM_LEAD", label: "Team Leads" },
+        ],
+      },
+    ],
+  },
+  {
+    id: "insights",
+    label: "Insights",
+    items: [
+      { href: "/admin/usage", label: "App Usage", hint: "Who has been active", icon: Clock3 },
+      { href: "/admin/leaderboard", label: "Leaderboard", hint: "Top performers", icon: GraduationCap },
+      { href: "/admin/certificates", label: "Certificates", hint: "Issued and eligible", icon: Award },
+    ],
+  },
+  {
+    id: "updates",
+    label: "Updates",
+    items: [
+      { href: "/admin/announcements", label: "Announcements", hint: "Posts to the academy", icon: Megaphone },
+      { href: "/admin/feedback", label: "Feedback", hint: "Trainee and team lead reviews", icon: MessageSquare },
+    ],
+  },
 ];
 
-const ADMIN_NAV: NavItem[] = [
-  { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
-  { href: "/admin/courses", label: "Programs", icon: BookOpen },
-  { href: "/admin/batch-tracker", label: "Batch Tracker", icon: BarChart3 },
-  { href: "/admin/usage", label: "App Usage", icon: Clock3 },
-  { href: "/admin/approvals", label: "Approvals", icon: ClipboardCheck },
-  { href: "/admin/calendar", label: "Calendar", icon: CalendarDays },
-  { href: "/admin/leaderboard", label: "Leaderboard", icon: Trophy },
-  { href: "/admin/trainers", label: "Trainers", icon: GraduationCap },
-  { href: "/admin/trainees", label: "Trainees", icon: Users },
-  { href: "/admin/settings", label: "Settings", icon: Settings },
+const ADMIN_NAV: NavSection[] = [
+  {
+    id: "overview",
+    label: "Overview",
+    items: [
+      { href: "/admin", label: "Dashboard", hint: "Today across the academy", icon: LayoutDashboard, exact: true },
+      { href: "/admin/calendar", label: "Calendar", hint: "Sessions and deadlines", icon: CalendarDays },
+    ],
+  },
+  {
+    id: "training",
+    label: "Training",
+    items: [
+      { href: "/admin/courses", label: "Programs", hint: "Published and in review", icon: BookOpen },
+      { href: "/admin/given-assignments", label: "Trainer assignments", hint: "Tasks trainers have set", icon: ListChecks },
+      { href: "/admin/approvals", label: "Approvals", hint: "Courses waiting for review", icon: ClipboardCheck },
+      { href: "/admin/batch-tracker", label: "Batch Tracker", hint: "Runs, courses, and progress", icon: BarChart3 },
+    ],
+  },
+  {
+    id: "people",
+    label: "People",
+    items: [
+      { href: "/admin/trainers", label: "Trainers", hint: "People who teach", icon: GraduationCap },
+      { href: "/admin/trainees", label: "Trainees", hint: "People in training", icon: Users },
+    ],
+  },
+  {
+    id: "insights",
+    label: "Insights",
+    items: [
+      { href: "/admin/usage", label: "App Usage", hint: "Who has been active", icon: Clock3 },
+      { href: "/admin/leaderboard", label: "Leaderboard", hint: "Top performers", icon: Trophy },
+    ],
+  },
 ];
+
+const SETTINGS_NAV: NavItem = { href: "/admin/settings", label: "Settings", hint: "Academy settings", icon: Settings };
 
 const SUPER_ADMIN_ONLY_PREFIXES = [
   "/admin/users",
@@ -116,6 +181,98 @@ function isActiveChild(href: string, pathname: string, role: string | null): boo
   }
   const expectedRole = queryIndex === -1 ? null : new URLSearchParams(href.slice(queryIndex)).get("role");
   return expectedRole === role;
+}
+
+function AdminNavItem({
+  item,
+  pathname,
+  roleFilter,
+  collapsed,
+  usersOpen,
+  approvalCount,
+  onToggleUsers,
+}: {
+  item: NavItem;
+  pathname: string;
+  roleFilter: string | null;
+  collapsed: boolean;
+  usersOpen: boolean;
+  approvalCount: number;
+  onToggleUsers: () => void;
+}) {
+  const Icon = item.icon;
+  const active = isActivePath(pathname, item.href, item.exact);
+  const children = item.children;
+  const itemClass = `group relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition duration-150 ${
+    active ? "bg-white font-medium text-violet-800 shadow-sm ring-1 ring-violet-100" : "text-slate-600 hover:bg-white/80 hover:text-slate-900"
+  } ${collapsed ? "lg:justify-center lg:px-0" : ""}`;
+  const badgeText = approvalCount > 99 ? "99+" : String(approvalCount);
+  const title = collapsed
+    ? approvalCount > 0
+      ? `${item.label} (${badgeText})`
+      : item.hint
+        ? `${item.label} — ${item.hint}`
+        : item.label
+    : item.hint;
+
+  if (children && children.length > 0) {
+    if (collapsed) {
+      return (
+        <Link href={item.href} title={title} aria-current={active ? "page" : undefined} className={itemClass}>
+          <Icon className={`h-[18px] w-[18px] shrink-0 ${active ? "text-violet-700" : "text-slate-500"}`} strokeWidth={1.75} />
+          <span className="lg:hidden">{item.label}</span>
+        </Link>
+      );
+    }
+    return (
+      <div>
+        <button type="button" className={`${itemClass} w-full`} aria-expanded={usersOpen} onClick={onToggleUsers}>
+          <Icon className={`h-[18px] w-[18px] shrink-0 ${active ? "text-violet-700" : "text-slate-500"}`} strokeWidth={1.75} />
+          <span className="flex-1 text-left">{item.label}</span>
+          <ChevronDown className={`h-4 w-4 transition ${usersOpen ? "rotate-180" : ""}`} />
+        </button>
+        {usersOpen ? (
+          <div className="mt-1 ml-4 space-y-0.5 border-l border-slate-200 pl-3">
+            {children.map((child) => {
+              const childActive = isActiveChild(child.href, pathname, roleFilter);
+              return (
+                <Link
+                  key={child.href}
+                  href={child.href}
+                  aria-current={childActive ? "page" : undefined}
+                  className={`block rounded-lg px-2.5 py-1.5 text-sm ${
+                    childActive ? "bg-white font-medium text-violet-800 shadow-sm" : "text-slate-500 hover:bg-white/80 hover:text-slate-900"
+                  }`}
+                >
+                  {child.label}
+                </Link>
+              );
+            })}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <Link href={item.href} title={title} aria-current={active ? "page" : undefined} className={itemClass}>
+      {active ? (
+        <span className={`absolute top-1/2 left-0 h-5 w-1 -translate-y-1/2 rounded-r-full bg-violet-600 ${collapsed ? "lg:hidden" : ""}`} aria-hidden />
+      ) : null}
+      <span className="relative shrink-0">
+        <Icon className={`h-[18px] w-[18px] ${active ? "text-violet-700" : "text-slate-500 group-hover:text-slate-700"}`} strokeWidth={1.75} />
+        {approvalCount > 0 && collapsed ? (
+          <span className="absolute -top-1 -right-1 hidden h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-[#eef0f5] lg:block" />
+        ) : null}
+      </span>
+      <span className={`min-w-0 flex-1 truncate ${collapsed ? "lg:hidden" : ""}`}>{item.label}</span>
+      {approvalCount > 0 ? (
+        <span className={`rounded-full bg-amber-500 px-2 py-0.5 text-[11px] font-semibold leading-4 text-white ${collapsed ? "lg:hidden" : ""}`}>
+          {badgeText}
+        </span>
+      ) : null}
+    </Link>
+  );
 }
 
 function isDesktop(): boolean {
@@ -143,7 +300,7 @@ export function AdminShell({
   const [profileOpen, setProfileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [submitted, setSubmitted] = useState<ProgramSummary[]>([]);
-  const navItems = user?.role === "ADMIN" ? ADMIN_NAV : SUPER_ADMIN_NAV;
+  const navSections = user?.role === "ADMIN" ? ADMIN_NAV : SUPER_ADMIN_NAV;
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -224,15 +381,17 @@ export function AdminShell({
         ) : null}
 
         <aside
-          className={`fixed inset-y-0 left-0 z-40 flex h-dvh w-[260px] shrink-0 flex-col border-r border-slate-200/80 bg-[#f3f4f8] transition-[width,transform] duration-200 ease-out lg:static lg:h-full ${
-            collapsed ? "lg:w-[76px]" : "lg:w-[260px]"
+          className={`fixed inset-y-0 left-0 z-40 flex h-dvh w-[272px] shrink-0 flex-col border-r border-slate-200/80 bg-[#eef0f5] transition-[width,transform] duration-200 ease-out lg:static lg:h-full ${
+            collapsed ? "lg:w-[80px]" : "lg:w-[272px]"
           } ${sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
         >
-          <div className={`flex items-center gap-3 px-5 py-5 ${collapsed ? "lg:justify-center lg:px-3" : ""}`}>
+          <div className={`flex items-center gap-3 border-b border-slate-200/70 px-4 py-4 ${collapsed ? "lg:justify-center lg:px-3" : ""}`}>
             <AppLogoIcon size={40} />
-            <div className={collapsed ? "lg:hidden" : ""}>
-              <p className="text-sm font-semibold tracking-tight text-slate-900">Learn Lab</p>
-              <p className="text-xs text-slate-500">{user.role === "ADMIN" ? "Admin" : "Super Admin"}</p>
+            <div className={`min-w-0 ${collapsed ? "lg:hidden" : ""}`}>
+              <p className="truncate text-sm font-semibold tracking-tight text-slate-900">Learn Lab</p>
+              <p className="mt-0.5 inline-flex items-center rounded-md bg-violet-100/80 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-violet-700 uppercase">
+                {user.role === "ADMIN" ? "Admin" : "Super Admin"}
+              </p>
             </div>
             <button
               type="button"
@@ -244,89 +403,55 @@ export function AdminShell({
             </button>
           </div>
 
-          <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-4" aria-label="Admin">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = isActivePath(pathname, item.href, "exact" in item && item.exact);
-              const children = item.children;
-              const hasChildren = Boolean(children && children.length > 0);
-
-              if (hasChildren && children) {
-                if (collapsed) {
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      title={item.label}
-                      aria-current={active ? "page" : undefined}
-                      className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition lg:justify-center lg:px-0 ${
-                        active ? "bg-violet-50 font-medium text-violet-700" : "text-slate-600 hover:bg-white hover:text-slate-900"
-                      }`}
-                    >
-                      <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} />
-                      <span className="lg:hidden">{item.label}</span>
-                    </Link>
-                  );
-                }
-
-                return (
-                  <div key={item.href}>
-                    <button
-                      type="button"
-                      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition ${
-                        active ? "bg-violet-50 font-medium text-violet-700" : "text-slate-600 hover:bg-white hover:text-slate-900"
-                      }`}
-                      onClick={() => setUsersOpen((open) => !open)}
-                    >
-                      <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} />
-                      <span className="flex-1 text-left">{item.label}</span>
-                      <ChevronDown className={`h-4 w-4 transition ${usersOpen ? "rotate-180" : ""}`} />
-                    </button>
-                    {usersOpen ? (
-                      <div className="mt-1 ml-4 space-y-1 border-l border-slate-200 pl-3">
-                        {children.map((child) => {
-                          const childActive = isActiveChild(child.href, pathname, roleFilter);
-                          return (
-                            <Link
-                              key={child.href}
-                              href={child.href}
-                              className={`block rounded-lg px-2.5 py-1.5 text-sm ${
-                                childActive
-                                  ? "bg-white font-medium text-violet-700"
-                                  : "text-slate-500 hover:bg-white hover:text-slate-900"
-                              }`}
-                            >
-                              {child.label}
-                            </Link>
-                          );
-                        })}
-                      </div>
-                    ) : null}
-                  </div>
-                );
-              }
-
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  title={collapsed ? item.label : undefined}
-                  aria-current={active ? "page" : undefined}
-                  className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition ${
-                    active ? "bg-violet-50 font-medium text-violet-700" : "text-slate-600 hover:bg-white hover:text-slate-900"
-                  } ${collapsed ? "lg:justify-center lg:px-0" : ""}`}
+          <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label={user.role === "ADMIN" ? "Admin" : "Super Admin"}>
+            {navSections.map((section) => (
+              <div key={section.id}>
+                <p
+                  className={`mb-1.5 px-3 text-[10px] font-semibold tracking-[0.14em] text-slate-400 uppercase ${
+                    collapsed ? "lg:px-0 lg:text-center" : ""
+                  }`}
                 >
-                  <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} />
-                  <span className={collapsed ? "lg:hidden" : ""}>{item.label}</span>
-                </Link>
-              );
-            })}
+                  <span className={collapsed ? "lg:hidden" : ""}>{section.label}</span>
+                  <span className={`hidden ${collapsed ? "lg:inline" : ""}`} aria-hidden>
+                    ·
+                  </span>
+                </p>
+                <ul className="space-y-0.5">
+                  {section.items.map((item) => (
+                    <li key={item.href}>
+                      <AdminNavItem
+                        item={item}
+                        pathname={pathname}
+                        roleFilter={roleFilter}
+                        collapsed={collapsed}
+                        usersOpen={usersOpen}
+                        approvalCount={item.href === "/admin/approvals" ? submitted.length : 0}
+                        onToggleUsers={() => setUsersOpen((open) => !open)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
           </nav>
 
-          <div className="space-y-1 border-t border-slate-200/80 px-3 py-4">
+          <div className="space-y-1 border-t border-slate-200/80 px-3 py-3">
+            <Link
+              href={SETTINGS_NAV.href}
+              title={collapsed ? SETTINGS_NAV.label : SETTINGS_NAV.hint}
+              aria-current={isActivePath(pathname, SETTINGS_NAV.href) ? "page" : undefined}
+              className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition duration-150 ${
+                isActivePath(pathname, SETTINGS_NAV.href)
+                  ? "bg-white font-medium text-violet-800 shadow-sm ring-1 ring-violet-100"
+                  : "text-slate-600 hover:bg-white/80 hover:text-slate-900"
+              } ${collapsed ? "lg:justify-center lg:px-0" : ""}`}
+            >
+              <Settings className={`h-[18px] w-[18px] shrink-0 ${isActivePath(pathname, SETTINGS_NAV.href) ? "text-violet-700" : ""}`} strokeWidth={1.75} />
+              <span className={collapsed ? "lg:hidden" : ""}>{SETTINGS_NAV.label}</span>
+            </Link>
             <button
               type="button"
-              className={`hidden w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-600 transition duration-200 hover:bg-white hover:text-slate-900 lg:flex ${
+              className={`hidden w-full items-center gap-3 rounded-xl px-3 py-2 text-sm text-slate-600 transition duration-150 hover:bg-white/80 hover:text-slate-900 lg:flex ${
                 collapsed ? "justify-center px-0" : ""
               }`}
               onClick={() => setCollapsed((open) => !open)}
@@ -337,12 +462,12 @@ export function AdminShell({
               <span className={collapsed ? "lg:hidden" : ""}>Collapse</span>
             </button>
             <SignOutButton
-              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-600 hover:bg-white hover:text-slate-900 ${
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm text-slate-600 hover:bg-white/80 hover:text-slate-900 ${
                 collapsed ? "lg:justify-center lg:px-0" : ""
               }`}
             >
               <LogOut className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} />
-              <span className={collapsed ? "lg:hidden" : ""}>Logout</span>
+              <span className={collapsed ? "lg:hidden" : ""}>Log out</span>
             </SignOutButton>
           </div>
         </aside>

@@ -200,6 +200,7 @@ export default function TrainerAssessmentDetailPage() {
   const [filter, setFilter] = useState<RosterFilter | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [flash, setFlash] = useState<string | null>(null);
+  const [swotOffer, setSwotOffer] = useState<{ traineeId: string; name: string; batchId: string } | null>(null);
   const [revealBusy, setRevealBusy] = useState(false);
   const [confirmRelease, setConfirmRelease] = useState(false);
   const dirtyRef = useRef(false);
@@ -446,10 +447,18 @@ export default function TrainerAssessmentDetailPage() {
       {flash ? (
         <div
           role="status"
-          className="mb-4 flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800 ring-1 ring-emerald-200"
+          className="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800 ring-1 ring-emerald-200"
         >
           <CheckCircle2 className="h-4 w-4 shrink-0" />
-          {flash}
+          <span>{flash}</span>
+          {swotOffer ? (
+            <Link
+              href={`/trainer/trainees?swot=${swotOffer.traineeId}&batchId=${swotOffer.batchId}`}
+              className="font-medium underline underline-offset-2"
+            >
+              Update SWOT for {swotOffer.name}
+            </Link>
+          ) : null}
         </div>
       ) : null}
       {payload ? (
@@ -636,6 +645,10 @@ export default function TrainerAssessmentDetailPage() {
                               return;
                             }
                             setFlash(message);
+                            const offerBatch = row.batch?.id || filters.batchId;
+                            if (offerBatch) {
+                              setSwotOffer({ traineeId: row.trainee.id, name: row.trainee.name, batchId: offerBatch });
+                            }
                             if (advance && next) {
                               scrollToRef.current = next.enrollmentId;
                               setOpenId(next.enrollmentId);

@@ -66,7 +66,7 @@ export function setJoinedDate(role: TrackerRole, enrollmentId: string, date: str
 export function handOver(
   role: TrackerRole,
   batchId: string,
-  input: { enrollmentIds: string[]; teamId: string; date?: string },
+  input: { enrollmentIds: string[]; teamId: string; date?: string; overrideReason?: string },
 ): Promise<{ handedOver: number; skipped: number }> {
   return apiClient(`/${role}/batches/${batchId}/handover`, { method: "POST", body: input });
 }

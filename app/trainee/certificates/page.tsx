@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { TraineeShell } from "@/components/trainee-shell";
-import { EmptyState, ErrorState, LoadingState } from "@/components/ui/empty-state";
+import { EmptyState, ErrorState } from "@/components/ui/empty-state";
 import { listTraineeCertificates } from "@/lib/api/certificates";
 import { ApiClientError } from "@/lib/api/client";
 import {
@@ -16,6 +16,22 @@ import { COURSE_REVIEW_CHECK_EVENT } from "@/lib/course-review";
 import { primaryButtonClass, secondaryButtonClass } from "@/lib/ui/form-classes";
 import { useAuth } from "@/providers/auth-provider";
 import type { OwnedCertificate, PendingCourseReview } from "@/types/certificate";
+
+function CertificateSkeleton() {
+  return (
+    <ul className="grid gap-6 md:grid-cols-2" aria-busy="true" aria-label="Loading certificates">
+      {Array.from({ length: 2 }, (_, index) => (
+        <li key={index} className="overflow-hidden rounded-2xl bg-white ring-1 ring-slate-950/5">
+          <div className="h-44 animate-pulse bg-slate-200" />
+          <div className="space-y-2 p-4">
+            <div className="h-4 w-40 animate-pulse rounded bg-slate-200" />
+            <div className="h-3 w-28 animate-pulse rounded bg-slate-100" />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 function formatWhen(value: string): string {
   return new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
@@ -60,7 +76,7 @@ export default function TraineeCertificatesPage() {
   return (
     <TraineeShell title="Certificates" user={user}>
       {error ? <ErrorState message={error} /> : null}
-      {certificates === null && !error ? <LoadingState /> : null}
+      {certificates === null && !error ? <CertificateSkeleton /> : null}
       {certificates && certificates.length === 0 && pendingReviews.length === 0 ? (
         <EmptyState
           title="No certificates yet"

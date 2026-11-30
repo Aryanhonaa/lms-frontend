@@ -298,7 +298,7 @@ export function TeamSettings() {
                     <LobChip value={team.lineOfBusiness} />
                   </p>
                   <p className="text-xs text-slate-500">
-                    {[team.supervisorName || null, `${team.memberCount} handed over`].filter(Boolean).join(" · ")}
+                    {[team.teamLead ? `Team Lead ${team.teamLead.name}` : team.supervisorName || null, `${team.memberCount} handed over`].filter(Boolean).join(" · ")}
                   </p>
                 </div>
                 <button

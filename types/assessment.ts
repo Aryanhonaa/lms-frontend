@@ -62,6 +62,8 @@ export type AssessmentCatalog = {
     questionBankCount: number;
     writtenQuestionCount?: number;
     programId: string;
+    batchId?: string;
+    batchName?: string | null;
     programTitle: string;
     location: string;
     status: AccessStatus;
@@ -71,6 +73,8 @@ export type AssessmentCatalog = {
   attemptsUsed: number;
   attemptsRemaining: number | null;
   bestScore: number | null;
+  latestScore?: number | null;
+  latestSubmittedAt?: string | null;
   passed: boolean;
   pendingReview?: boolean;
   activeAttemptId: string | null;

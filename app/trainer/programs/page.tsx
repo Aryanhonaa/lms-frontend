@@ -14,21 +14,33 @@ import type { ProgramSummary } from "@/types/program";
 
 export default function TrainerProgramsPage() {
   const { user } = useAuth();
-  const [programs, setPrograms] = useState<ProgramSummary[]>([]);
+  const [programs, setPrograms] = useState<ProgramSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ProgramSummary | null>(null);
   const [duplicating, setDuplicating] = useState<ProgramSummary | null>(null);
 
   useEffect(() => {
+    if (!user) {
+      return;
+    }
+    let cancelled = false;
     listTrainerPrograms()
       .then((payload) => {
-        setPrograms(payload.programs);
-        setError(null);
+        if (!cancelled) {
+          setPrograms(payload.programs);
+          setError(null);
+        }
       })
       .catch((err: unknown) => {
-        setError(err instanceof ApiClientError ? err.message : "Unable to load programs");
+        if (!cancelled) {
+          setPrograms([]);
+          setError(err instanceof ApiClientError ? err.message : "Unable to load programs");
+        }
       });
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
   if (!user) {
     return null;
@@ -44,22 +56,26 @@ export default function TrainerProgramsPage() {
         </Link>
       }
     >
-      {error ? (
-        <p className="text-sm text-red-600">{error}</p>
-      ) : (
+      {error ? <p className="text-sm text-red-600">{error}</p> : null}
+      {programs === null && !error ? (
+        <div className="space-y-3">
+          <div className="h-16 animate-pulse rounded-2xl bg-slate-100" />
+          <div className="h-16 animate-pulse rounded-2xl bg-slate-100" />
+        </div>
+      ) : programs ? (
         <ProgramList
           programs={programs}
           currentUserId={user.id}
           onDelete={setPendingDelete}
           onDuplicate={setDuplicating}
         />
-      )}
+      ) : null}
       <DuplicateProgramDialog program={duplicating} onClose={() => setDuplicating(null)} />
       <DeleteProgramDialog
         program={pendingDelete}
         onClose={() => setPendingDelete(null)}
         onDeleted={(programId) => {
-          setPrograms((current) => current.filter((row) => row.id !== programId));
+          setPrograms((current) => (current ?? []).filter((row) => row.id !== programId));
           setPendingDelete(null);
         }}
       />

@@ -28,6 +28,7 @@ export function AddActivityDialog({
   onClose: () => void;
   onCreated: () => void;
 }) {
+  const [programId, setProgramId] = useState("");
   const [batchId, setBatchId] = useState("");
   const [audience, setAudience] = useState<Audience>("BATCH");
   const [traineeUserId, setTraineeUserId] = useState("");
@@ -38,23 +39,21 @@ export function AddActivityDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const selectedBatch = useMemo(
-    () => filters.batches.find((batch) => batch.id === batchId) ?? null,
-    [batchId, filters.batches],
+  const batches = useMemo(
+    () => (programId ? filters.batches.filter((batch) => batch.programId === programId) : []),
+    [filters.batches, programId],
   );
-  const courseTitleById = useMemo(() => {
-    const titles = new Map<string, string>();
-    for (const course of filters.courses) {
-      titles.set(course.id, course.title);
-    }
-    return titles;
-  }, [filters.courses]);
+  const selectedBatch = useMemo(
+    () => batches.find((batch) => batch.id === batchId) ?? null,
+    [batchId, batches],
+  );
   const trainees = useMemo(
     () => filters.trainees.filter((trainee) => trainee.batchId === batchId),
     [batchId, filters.trainees],
   );
 
   function resetForm() {
+    setProgramId("");
     setBatchId("");
     setAudience("BATCH");
     setTraineeUserId("");
@@ -72,8 +71,8 @@ export function AddActivityDialog({
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedBatch || !title.trim()) {
-      setError("Batch and title are required.");
+    if (!programId || !selectedBatch || !title.trim()) {
+      setError("Course, batch, and title are required.");
       return;
     }
     if (audience === "TRAINEE" && !traineeUserId) {
@@ -120,11 +119,34 @@ export function AddActivityDialog({
     >
       <form id="add-activity-form" className="space-y-4" onSubmit={(event) => void onSubmit(event)}>
         <p className="text-sm text-slate-600">
-          Schedule something for one trainee or the whole batch. It shows up on their calendars automatically.
+          Pick the course, then the batch. Only trainees in that batch will see this activity.
         </p>
 
         <label className={labelClass}>
-          Batch <RequiredMark />
+          1. Course <RequiredMark />
+          <select
+            className={`${fieldClass} mt-1 font-normal normal-case`}
+            value={programId}
+            onChange={(event) => {
+              setProgramId(event.target.value);
+              setBatchId("");
+              setTraineeUserId("");
+            }}
+            required
+          >
+            <option value="" disabled>
+              Choose a course
+            </option>
+            {filters.courses.map((course) => (
+              <option key={course.id} value={course.id}>
+                {course.title}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className={labelClass}>
+          2. Batch <RequiredMark />
           <select
             className={`${fieldClass} mt-1 font-normal normal-case`}
             value={batchId}
@@ -133,18 +155,16 @@ export function AddActivityDialog({
               setTraineeUserId("");
             }}
             required
+            disabled={!programId}
           >
             <option value="" disabled>
-              Choose a batch
+              {programId ? "Choose a batch" : "Select a course first"}
             </option>
-            {filters.batches.map((batch) => {
-              const courseTitle = courseTitleById.get(batch.programId);
-              return (
-                <option key={batch.id} value={batch.id}>
-                  {courseTitle ? `${batch.name} · ${courseTitle}` : batch.name}
-                </option>
-              );
-            })}
+            {batches.map((batch) => (
+              <option key={batch.id} value={batch.id}>
+                {batch.name}
+              </option>
+            ))}
           </select>
         </label>
 
@@ -153,8 +173,8 @@ export function AddActivityDialog({
           <div className="mt-2 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
             {(
               [
-                { value: "BATCH" as const, label: "All trainees", hint: "Everyone in this batch" },
-                { value: "TRAINEE" as const, label: "Specific trainee", hint: "One person only" },
+                { value: "BATCH" as const, label: "All trainees", hint: "Everyone in this batch only" },
+                { value: "TRAINEE" as const, label: "Specific trainee", hint: "One person in this batch" },
               ] as const
             ).map((option) => {
               const active = audience === option.value;
@@ -164,13 +184,14 @@ export function AddActivityDialog({
                   type="button"
                   role="radio"
                   aria-checked={active}
+                  disabled={!batchId}
                   onClick={() => {
                     setAudience(option.value);
                     if (option.value === "BATCH") {
                       setTraineeUserId("");
                     }
                   }}
-                  className={`rounded-lg px-3 py-2 text-left transition duration-150 ${
+                  className={`rounded-lg px-3 py-2 text-left transition duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${
                     active ? "bg-white shadow-sm ring-1 ring-slate-950/5" : "hover:bg-white/60"
                   }`}
                 >
@@ -184,7 +205,7 @@ export function AddActivityDialog({
 
         {audience === "TRAINEE" ? (
           <label className={labelClass}>
-            Trainee <RequiredMark />
+            3. Trainee <RequiredMark />
             <select
               className={`${fieldClass} mt-1 font-normal normal-case`}
               value={traineeUserId}

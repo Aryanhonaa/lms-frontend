@@ -211,14 +211,16 @@ export function CreateBatchDialog({
 
   useEffect(() => {
     if (!open || !tracked) {
+      setPreview(null);
       return;
     }
     const number = Number(batchNumber);
+    const explicitNumber = Number.isInteger(number) && number > 0 ? number : undefined;
     let cancelled = false;
     const timer = window.setTimeout(() => {
       previewBatchCode("trainer", {
         startDate: startDate || undefined,
-        batchNumber: Number.isInteger(number) && number > 0 ? number : undefined,
+        batchNumber: explicitNumber,
       })
         .then((payload) => {
           if (!cancelled) {
@@ -230,7 +232,7 @@ export function CreateBatchDialog({
             setPreview(null);
           }
         });
-    }, 250);
+    }, 200);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
@@ -581,14 +583,46 @@ export function CreateBatchDialog({
             Scheduled courses unlock one day of content per calendar day from the start date.
           </p>
           {tracked ? (
-            <div className="rounded-xl bg-gradient-to-br from-violet-50 to-indigo-50 px-4 py-3 ring-1 ring-violet-100">
-              <p className="font-mono text-lg font-semibold tracking-wide text-violet-900">{preview?.code ?? "NHT-…"}</p>
-              <p className="mt-0.5 text-sm text-violet-800/80">
-                {preview?.targetCompletionDate
-                  ? `25 working days · ends ${formatDay(preview.targetCompletionDate, true)}`
-                  : "Pick a start date to see the target completion date."}
+            <div
+              className={`rounded-xl px-4 py-3 ring-1 ${
+                preview && preview.available === false
+                  ? "bg-amber-50 ring-amber-200"
+                  : "bg-gradient-to-br from-violet-50 to-indigo-50 ring-violet-100"
+              }`}
+            >
+              <p
+                className={`font-mono text-lg font-semibold tracking-wide ${
+                  preview && preview.available === false ? "text-amber-950" : "text-violet-900"
+                }`}
+              >
+                {preview?.code ?? "NHT-…"}
               </p>
-              {skipped ? <p className="mt-0.5 text-xs text-violet-800/60">{skipped}</p> : null}
+              {preview && preview.available === false ? (
+                <p className="mt-1 text-sm text-amber-900">
+                  Already in use.{" "}
+                  {preview.suggestedBatchNumber ? (
+                    <button
+                      type="button"
+                      className="font-medium underline underline-offset-2 hover:text-amber-950"
+                      onClick={() => setBatchNumber(String(preview.suggestedBatchNumber))}
+                    >
+                      Use {preview.suggestedCode ?? `batch ${preview.suggestedBatchNumber}`}
+                    </button>
+                  ) : (
+                    <span className="font-mono font-semibold">{preview.suggestedCode}</span>
+                  )}
+                  .
+                </p>
+              ) : (
+                <p className="mt-0.5 text-sm text-violet-800/80">
+                  {preview?.targetCompletionDate
+                    ? `25 working days · ends ${formatDay(preview.targetCompletionDate, true)}`
+                    : "Pick a start date to see the target completion date."}
+                </p>
+              )}
+              {skipped && preview?.available !== false ? (
+                <p className="mt-0.5 text-xs text-violet-800/60">{skipped}</p>
+              ) : null}
             </div>
           ) : null}
           <div className="grid gap-3 sm:grid-cols-2">

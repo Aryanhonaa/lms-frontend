@@ -78,8 +78,10 @@ export type AdminDirectoryUser = {
   email: string;
   role: Role;
   isActive: boolean;
+  canHandOver?: boolean;
   avatarUrl?: string | null;
   createdAt: string;
   updatedAt: string;
   enrollmentCount?: number;
+  teamName?: string | null;
 };

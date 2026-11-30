@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
-import { useForm } from "react-hook-form";
+import { useEffect, useMemo, useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Dialog } from "@/components/ui/dialog";
 import { RequiredMark } from "@/components/ui/required-mark";
@@ -27,21 +28,26 @@ const ROLE_LABEL: Record<CreatableRole, string> = {
   ADMIN: "Admin",
   TRAINER: "Trainer",
   TRAINEE: "Trainee",
+  TEAM_LEAD: "Team Lead",
 };
 
-function creationError(error: unknown): string {
+function creationError(error: unknown): { field: "email" | "teamName" | "root"; message: string } {
   if (error instanceof ApiClientError) {
+    const message = error.message;
+    if (/team/i.test(message)) {
+      return { field: "teamName", message };
+    }
     if (error.status === 409 || error.code === "CONFLICT") {
-      return "An account with this email already exists.";
+      return { field: "email", message: message || "An account with this email already exists." };
     }
     if (error.status === 403 || error.code === "FORBIDDEN") {
-      return "You don't have permission to create this account.";
+      return { field: "root", message: "You don't have permission to create this account." };
     }
-    if (error.status === 400 || error.code === "BAD_REQUEST") {
-      return "Please enter a valid email address.";
+    if (message) {
+      return { field: "root", message };
     }
   }
-  return "Unable to create the account. Please try again.";
+  return { field: "root", message: "Unable to create the account. Please try again." };
 }
 
 export function CreateUserDialog({
@@ -65,18 +71,23 @@ export function CreateUserDialog({
     handleSubmit,
     reset,
     setError,
+    control,
     formState: { errors, isSubmitting },
   } = useForm<CreateUserFormValues>({
     resolver: zodResolver(createUserFormSchema),
-    defaultValues: { name: "", email: "", role: initialRole ?? "TRAINEE", password: "" },
+    defaultValues: { name: "", email: "", role: initialRole ?? "TRAINEE", password: "", teamName: "" },
   });
 
   useEffect(() => {
     if (!open) {
       return;
     }
-    reset({ name: "", email: "", role: initialRole ?? "TRAINEE", password: "" });
+    reset({ name: "", email: "", role: initialRole ?? "TRAINEE", password: "", teamName: "" });
   }, [initialRole, open, reset]);
+
+  const [showPassword, setShowPassword] = useState(false);
+  const selectedRole = useWatch({ control, name: "role" }) ?? initialRole ?? "TRAINEE";
+  const roleLabel = ROLE_LABEL[selectedRole] ?? "User";
 
   async function onSubmit(values: CreateUserFormValues) {
     if (!allowedRoles.includes(values.role)) {
@@ -85,10 +96,17 @@ export function CreateUserDialog({
     }
 
     try {
-      const payload = await createAdminUser(values);
+      const payload = await createAdminUser({
+        name: values.name,
+        email: values.email,
+        role: values.role,
+        password: values.password,
+        ...(values.role === "TEAM_LEAD" ? { teamName: values.teamName.trim() } : {}),
+      });
       onCreated(payload.user);
     } catch (error) {
-      setError("root", { message: creationError(error) });
+      const failure = creationError(error);
+      setError(failure.field, { message: failure.message });
     }
   }
 
@@ -97,7 +115,7 @@ export function CreateUserDialog({
   }
 
   return (
-    <Dialog open={open} title={defaultRole ? `Create ${ROLE_LABEL[defaultRole]}` : "Create User"} onClose={onClose}>
+    <Dialog open={open} title={`Create ${roleLabel}`} onClose={onClose}>
       <form className="space-y-4" onSubmit={handleSubmit(onSubmit)} noValidate>
         <label className="block text-sm font-medium text-slate-800">
           Full Name
@@ -123,10 +141,28 @@ export function CreateUserDialog({
           </select>
           {errors.role ? <span className="mt-1 block text-sm text-red-700">{errors.role.message}</span> : null}
         </label>
+        {selectedRole === "TEAM_LEAD" ? (
+          <label className="block text-sm font-medium text-slate-800">
+            Team name
+            <RequiredMark />
+            <input className={fieldClass} {...register("teamName")} placeholder="Sales" />
+            {errors.teamName ? <span className="mt-1 block text-sm text-red-700">{errors.teamName.message}</span> : null}
+          </label>
+        ) : null}
         <label className="block text-sm font-medium text-slate-800">
           Password
           <RequiredMark />
-          <input type="password" className={fieldClass} autoComplete="new-password" {...register("password")} />
+          <span className="relative mt-1 block">
+            <input type={showPassword ? "text" : "password"} className={`${fieldClass} mt-0 pr-10`} autoComplete="new-password" {...register("password")} />
+            <button
+              type="button"
+              className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-500"
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              onClick={() => setShowPassword((visible) => !visible)}
+            >
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </span>
           {errors.password ? <span className="mt-1 block text-sm text-red-700">{errors.password.message}</span> : null}
         </label>
         {errors.root ? <p className="text-sm text-red-700">{errors.root.message}</p> : null}
@@ -135,7 +171,7 @@ export function CreateUserDialog({
             Cancel
           </button>
           <button type="submit" className={primaryButtonClass} disabled={isSubmitting}>
-            {isSubmitting ? "Creating…" : defaultRole ? `Create ${ROLE_LABEL[defaultRole]}` : "Create User"}
+            {isSubmitting ? "Creating…" : `Create ${roleLabel}`}
           </button>
         </div>
       </form>
@@ -152,6 +188,9 @@ export function createUserSuccessMessage(role: string): string {
   }
   if (role === "TRAINEE") {
     return "Trainee account created successfully.";
+  }
+  if (role === "TEAM_LEAD") {
+    return "Team Lead account created successfully.";
   }
   return "Account created successfully.";
 }

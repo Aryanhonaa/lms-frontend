@@ -1,3 +1,4 @@
+import { formatScheduleTime } from "@/lib/datetime/format";
 import type { CalendarEvent, CalendarEventType } from "@/types/calendar";
 
 export const CALENDAR_TYPE_LABEL: Record<CalendarEventType, string> = {
@@ -52,7 +53,7 @@ function weekdayLabel(date: Date): string {
 }
 
 function timeLabel(date: Date): string {
-  return date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return formatScheduleTime(date);
 }
 
 export function getUpcomingEventGroups(events: CalendarEvent[], now = new Date(), limit = 8): UpcomingEventGroup[] {

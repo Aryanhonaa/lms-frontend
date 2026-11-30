@@ -2,9 +2,12 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { FileSpreadsheet } from "lucide-react";
 import { StatusBadge } from "@/components/status-badge";
+import { Dialog } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
-import { programAllowsBuilder, programAllowsTrainerDelete } from "@/lib/programs/enrollment";
+import { downloadCsv, downloadExcel } from "@/lib/export/table";
+import { programAllowsBuilder, programAllowsTrainerDelete, programStatusLabel } from "@/lib/programs/enrollment";
 import { deleteCourseButtonClass } from "@/features/programs/delete-program-dialog";
 import { duplicateCourseButtonClass } from "@/features/programs/duplicate-program-dialog";
 import { primaryButtonClass, secondaryButtonClass } from "@/lib/ui/form-classes";
@@ -50,6 +53,8 @@ export function ProgramList({
 }) {
   const [statusTab, setStatusTab] = useState<(typeof STATUS_TABS)[number]["id"]>("ALL");
   const [audienceTab, setAudienceTab] = useState<(typeof AUDIENCE_TABS)[number]["id"]>("ALL");
+  const [exportKind, setExportKind] = useState<"csv" | "excel" | null>(null);
+  const [exportScope, setExportScope] = useState<"all" | "approved">("all");
 
   const visible = useMemo(
     () =>
@@ -65,6 +70,37 @@ export function ProgramList({
       }),
     [audienceTab, programs, statusTab],
   );
+  const exportPool = useMemo(
+    () => programs.filter((program) => audienceTab === "ALL" || audienceOf(program.category) === audienceTab),
+    [audienceTab, programs],
+  );
+  const exportRows = exportPool.filter((program) =>
+    exportScope === "all" ? true : program.status === "APPROVED" || program.status === "PUBLISHED",
+  );
+  const approvedCount = exportPool.filter(
+    (program) => program.status === "APPROVED" || program.status === "PUBLISHED",
+  ).length;
+
+  function confirmExport() {
+    if (!exportKind || exportRows.length === 0) {
+      return;
+    }
+    const stamp = new Date().toISOString().slice(0, 10);
+    const header = ["Course", "Type", "Mode", "Status"] as const;
+    const rows = exportRows.map((program) => [
+      program.title,
+      audienceOf(program.category),
+      program.trainingMode,
+      programStatusLabel(program.status),
+    ]);
+    const suffix = exportScope === "approved" ? "approved" : "all";
+    if (exportKind === "csv") {
+      downloadCsv(`programs-${suffix}-${stamp}.csv`, header, rows);
+    } else {
+      downloadExcel(`programs-${suffix}-${stamp}.xls`, header, rows);
+    }
+    setExportKind(null);
+  }
 
   if (programs.length === 0) {
     return (
@@ -122,6 +158,77 @@ export function ProgramList({
           );
         })}
       </div>
+
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <button
+          type="button"
+          className={secondaryButtonClass}
+          disabled={exportPool.length === 0}
+          onClick={() => {
+            setExportScope("all");
+            setExportKind("csv");
+          }}
+        >
+          <FileSpreadsheet className="h-4 w-4" />
+          Export CSV
+        </button>
+        <button
+          type="button"
+          className={secondaryButtonClass}
+          disabled={exportPool.length === 0}
+          onClick={() => {
+            setExportScope("all");
+            setExportKind("excel");
+          }}
+        >
+          <FileSpreadsheet className="h-4 w-4" />
+          Export Excel
+        </button>
+      </div>
+
+      <Dialog
+        open={exportKind !== null}
+        title={exportKind === "excel" ? "Export Excel" : "Export CSV"}
+        onClose={() => setExportKind(null)}
+        footer={
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button type="button" className={secondaryButtonClass} onClick={() => setExportKind(null)}>
+              Cancel
+            </button>
+            <button type="button" className={primaryButtonClass} disabled={exportRows.length === 0} onClick={confirmExport}>
+              Download {exportRows.length}
+            </button>
+          </div>
+        }
+      >
+        <p className="text-sm text-slate-600">
+          Choose which courses to include
+          {audienceTab === "ALL" ? "." : ` in ${audienceTab}.`}
+        </p>
+        <div className="mt-4 grid gap-2">
+          {(
+            [
+              { id: "all", label: "All courses", count: exportPool.length },
+              { id: "approved", label: "Approved only", count: approvedCount },
+            ] as const
+          ).map((option) => {
+            const selected = exportScope === option.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                className={`flex items-center justify-between rounded-xl px-3 py-3 text-left text-sm ring-1 transition ${
+                  selected ? "bg-violet-50 font-medium text-violet-900 ring-violet-300" : "bg-white text-slate-800 ring-slate-200 hover:bg-slate-50"
+                }`}
+                onClick={() => setExportScope(option.id)}
+              >
+                <span>{option.label}</span>
+                <span className={selected ? "text-violet-700" : "text-slate-500"}>{option.count}</span>
+              </button>
+            );
+          })}
+        </div>
+      </Dialog>
 
       {visible.length === 0 ? (
         <EmptyState title="No programs in this view" description="Try another status or course type." />

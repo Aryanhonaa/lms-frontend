@@ -7,6 +7,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { TrainerShell } from "@/components/trainer-shell";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/empty-state";
 import { listTrainerAssignments } from "@/lib/api/assignments";
+import { GivenAssignmentBoard } from "@/features/assignments/given-assignment-board";
 import { listProgramBatches, type ProgramBatch } from "@/lib/api/batches";
 import { ApiClientError } from "@/lib/api/client";
 import { listTrainerPrograms } from "@/lib/api/programs";
@@ -47,7 +48,40 @@ export default function TrainerAssignmentsPage() {
         );
         setPrograms(rows);
         setBatches(nextBatches);
-        setBatchId((current) => current || nextBatches[0]?.id || "");
+        let chosen = nextBatches[0];
+        let chosenProgramId = chosen?.courses?.[0]?.id ?? chosen?.programId ?? "";
+        if (!searchParams.get("batchId")) {
+          let withAssignments: { batch: ProgramBatch; programId: string } | null = null;
+          for (const batch of nextBatches) {
+            const courses = batch.courses?.length
+              ? batch.courses
+              : [{ id: batch.programId, batchId: batch.id }];
+            for (const course of courses) {
+              const courseBatchId = course.batchId || batch.id;
+              try {
+                const payload = await listTrainerAssignments({ programId: course.id, batchId: courseBatchId });
+                const owned = payload.assignments.filter((item) => item.programId === course.id);
+                if (owned.length === 0) {
+                  continue;
+                }
+                const owner = nextBatches.find((item) => item.id === courseBatchId) ?? batch;
+                withAssignments = { batch: owner, programId: course.id };
+                break;
+              } catch {
+                continue;
+              }
+            }
+            if (withAssignments) {
+              break;
+            }
+          }
+          if (withAssignments) {
+            chosen = withAssignments.batch;
+            chosenProgramId = withAssignments.programId;
+          }
+        }
+        setBatchId((current) => current || chosen?.id || "");
+        setProgramId((current) => current || chosenProgramId);
         if (!nextBatches.length) {
           setContentLoading(false);
         }
@@ -64,7 +98,7 @@ export default function TrainerAssignmentsPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [searchParams]);
 
   const selectedBatch = batches.find((batch) => batch.id === batchId);
   const courseIds = useMemo(() => {
@@ -129,6 +163,7 @@ export default function TrainerAssignmentsPage() {
   return (
     <TrainerShell title="Assignments" user={user}>
       <div className="space-y-5">
+        <GivenAssignmentBoard batchId={batchId} />
         <section className="rounded-2xl bg-gradient-to-br from-slate-950 to-slate-800 p-5 text-white shadow-sm">
           <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
             <div>

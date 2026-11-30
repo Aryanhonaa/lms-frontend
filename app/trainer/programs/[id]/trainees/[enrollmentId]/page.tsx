@@ -63,9 +63,19 @@ export default function TrainerTraineeCoursePage() {
       user={user}
       crumbLabel={payload?.trainee.name}
       actions={
-        <Link href={`/trainer/programs/${params.id}/trainees`} className="text-sm font-medium text-violet-700">
-          Back to trainees
-        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          {payload?.trainee.id && payload.batch?.id ? (
+            <Link
+              href={`/trainer/given-assignments/new?batchId=${payload.batch.id}&traineeId=${payload.trainee.id}&programId=${params.id}`}
+              className="rounded-xl bg-violet-600 px-3 py-2 text-sm font-medium text-white"
+            >
+              Give assignment
+            </Link>
+          ) : null}
+          <Link href={`/trainer/programs/${params.id}/trainees`} className="text-sm font-medium text-violet-700">
+            Back to trainees
+          </Link>
+        </div>
       }
     >
       {error ? <ErrorState message={error} /> : null}

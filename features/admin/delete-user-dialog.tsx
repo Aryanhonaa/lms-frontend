@@ -16,6 +16,7 @@ const ROLE_LABEL: Record<Role, string> = {
   ADMIN: "Admin",
   TRAINER: "Trainer",
   TRAINEE: "Trainee",
+  TEAM_LEAD: "Team Lead",
 };
 
 export const deleteUserButtonClass =

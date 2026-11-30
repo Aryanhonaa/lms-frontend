@@ -9,6 +9,8 @@ import { ContentTypeChip } from "@/components/learning/content-type-chip";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/empty-state";
 import { useTraineeEnrollment } from "@/hooks/use-trainee-enrollment";
 import { listTraineeAssignments } from "@/lib/api/assignments";
+import { listMyGivenAssignments } from "@/lib/api/given-assignments";
+import { dueBadge, formatKathmandu } from "@/lib/assignments/given-time";
 import { ApiClientError } from "@/lib/api/client";
 import {
   enrollmentFamilyId,
@@ -19,6 +21,7 @@ import { friendlyLockReason } from "@/lib/learning/ux";
 import { traineeCardClass, traineePrimaryCtaClass, traineeSecondaryCtaClass } from "@/lib/ui/trainee";
 import { useAuth } from "@/providers/auth-provider";
 import type { AssignmentCatalog, AssignmentSubmissionStatus } from "@/types/assignment";
+import type { TraineeGivenAssignment } from "@/types/given-assignment";
 import type { EnrollmentSummary } from "@/types/learning";
 
 type StatusFilter = "ALL" | "ACTION" | "WAITING" | "DONE";
@@ -118,6 +121,8 @@ export default function TraineeAssignmentsPage() {
   const { user } = useAuth();
   const filters = useTraineeEnrollment({ preferAvailable: true });
   const [assignments, setAssignments] = useState<AssignmentCatalog[] | null>(null);
+  const [given, setGiven] = useState<TraineeGivenAssignment[]>([]);
+  const [givenTab, setGivenTab] = useState<"todo" | "submitted" | "graded">("todo");
   const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
 
@@ -158,6 +163,9 @@ export default function TraineeAssignmentsPage() {
       .catch((err: unknown) => {
         setError(err instanceof ApiClientError ? err.message : "Unable to load assignments");
       });
+    listMyGivenAssignments()
+      .then((payload) => setGiven(payload.assignments))
+      .catch(() => setGiven([]));
   }, []);
 
   const scoped = useMemo(() => {
@@ -191,6 +199,79 @@ export default function TraineeAssignmentsPage() {
   return (
     <TraineeShell title="Assignments" user={user}>
       <div className="flex flex-col gap-5">
+        <section className={`${traineeCardClass} overflow-hidden`}>
+          <div className="border-b border-slate-100 px-5 py-4">
+            <h2 className="text-base font-semibold text-slate-900">From your trainer</h2>
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {(
+                [
+                  ["todo", "To do"],
+                  ["submitted", "Sent"],
+                  ["graded", "Graded"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold ${givenTab === id ? "bg-violet-600 text-white" : "bg-slate-100 text-slate-600"}`}
+                  onClick={() => setGivenTab(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <ul className="divide-y divide-slate-100">
+            {given.filter((item) => {
+                const status = item.submission?.status;
+                if (givenTab === "graded") return status === "GRADED";
+                if (givenTab === "submitted") return status === "SUBMITTED";
+                return !status || status === "RETURNED_FOR_CHANGES";
+              }).length === 0 ? (
+              <li className="px-5 py-6 text-sm text-slate-500">Nothing in this tab.</li>
+            ) : null}
+            {given
+              .filter((item) => {
+                const status = item.submission?.status;
+                if (givenTab === "graded") return status === "GRADED";
+                if (givenTab === "submitted") return status === "SUBMITTED";
+                return !status || status === "RETURNED_FOR_CHANGES";
+              })
+              .map((item) => {
+                const status = item.submission?.status;
+                const badge = dueBadge(item.dueAt, Boolean(item.submission && status !== "RETURNED_FOR_CHANGES"));
+                const statusChip =
+                  status === "SUBMITTED"
+                    ? { label: item.submission?.isLate ? "Sent late" : "Sent to trainer", className: "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200" }
+                    : status === "GRADED"
+                      ? { label: "Graded", className: "bg-violet-50 text-violet-800 ring-1 ring-violet-200" }
+                      : status === "RETURNED_FOR_CHANGES"
+                        ? { label: "Needs changes", className: "bg-amber-50 text-amber-800 ring-1 ring-amber-200" }
+                        : { label: "Not submitted", className: "bg-slate-100 text-slate-600" };
+                return (
+                  <li key={item.id} className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700">Trainer</span>
+                        <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusChip.className}`}>{statusChip.label}</span>
+                        {badge ? <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${badge.className}`}>{badge.label}</span> : null}
+                      </div>
+                      <p className="mt-1 font-semibold text-slate-900">{item.title}</p>
+                      <p className="text-sm text-slate-500">
+                        {item.batch.name}
+                        {status === "SUBMITTED" && item.submission
+                          ? ` · sent ${new Date(item.submission.submittedAt).toLocaleString()}`
+                          : ` · Due ${formatKathmandu(item.dueAt)}`}
+                      </p>
+                    </div>
+                    <Link href={`/trainee/assignments/given/${item.id}`} className={status === "SUBMITTED" || status === "GRADED" ? traineeSecondaryCtaClass : traineePrimaryCtaClass}>
+                      {status === "SUBMITTED" ? "View what you sent" : status === "GRADED" ? "View feedback" : status === "RETURNED_FOR_CHANGES" ? "Update" : "Submit work"}
+                    </Link>
+                  </li>
+                );
+              })}
+          </ul>
+        </section>
         {filters.ready ? (
           <section className={`${traineeCardClass} px-5 py-4`}>
             <p className="text-sm font-medium text-slate-900">Filter by course</p>
@@ -272,11 +353,19 @@ export default function TraineeAssignmentsPage() {
               <LoadingState label="Loading assignments…" />
             </div>
           ) : null}
-          {assignments && scoped.length === 0 && !error ? (
+          {assignments && scoped.length === 0 && given.length === 0 && !error ? (
             <div className="px-5 py-6">
               <EmptyState
                 title="No assignments for this course"
                 description="Try another course or class, or check back as you move through the journey."
+              />
+            </div>
+          ) : null}
+          {assignments && scoped.length === 0 && given.length > 0 && !error ? (
+            <div className="px-5 py-6">
+              <EmptyState
+                title="No course assignments in this class"
+                description="Trainer assignments are listed above."
               />
             </div>
           ) : null}
@@ -299,6 +388,7 @@ export default function TraineeAssignmentsPage() {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <ContentTypeChip type="ASSIGNMENT" />
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">Course</span>
                         {locked ? (
                           <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-500">
                             <Lock className="h-3 w-3" />

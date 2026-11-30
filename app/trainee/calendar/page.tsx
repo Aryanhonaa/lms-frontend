@@ -33,7 +33,7 @@ export default function TraineeCalendarPage() {
     <TraineeShell title="Calendar" user={user}>
       {error ? <ErrorState message={error} /> : null}
       {events === null && !error ? <LoadingState /> : null}
-      {events ? <CalendarBoard events={events} showDayDetails /> : null}
+      {events ? <CalendarBoard events={events} showDayDetails hidePastByDefault /> : null}
     </TraineeShell>
   );
 }

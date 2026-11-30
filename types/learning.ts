@@ -24,6 +24,7 @@ export type CourseOutcomeView = {
   outcome: CourseOutcome;
   courseStatus: CourseRunStatus;
   failedAssessments: FailedAssessmentSummary[];
+  awaitingReview?: boolean;
   lastActivityAt?: string | null;
   finishedAt?: string | null;
 };

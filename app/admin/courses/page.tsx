@@ -2,16 +2,39 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { FileSpreadsheet } from "lucide-react";
 import { AdminPageHeader } from "@/features/admin/page-header";
 import { StatusBadge } from "@/components/status-badge";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/empty-state";
 import { useAdminChrome } from "@/components/admin-shell";
 import { listAdminCatalog } from "@/lib/api/programs";
 import { ApiClientError } from "@/lib/api/client";
+import { downloadCsv, downloadExcel } from "@/lib/export/table";
 import { useAuth } from "@/providers/auth-provider";
-import { programAllowsAdminDelete, programTrainerNames } from "@/lib/programs/enrollment";
+import { programAllowsAdminDelete, programStatusLabel, programTrainerNames } from "@/lib/programs/enrollment";
+import { secondaryButtonClass } from "@/lib/ui/form-classes";
 import { DeleteProgramDialog, deleteCourseButtonClass } from "@/features/programs/delete-program-dialog";
 import type { ProgramSummary } from "@/types/program";
+
+function courseSheet(programs: ProgramSummary[], isOps: boolean) {
+  const header = isOps
+    ? (["Program", "Trainers", "Submitted", "Trainees enrolled", "Status"] as const)
+    : (["Course", "Trainers", "Category", "Weeks", "Status"] as const);
+  const rows = programs.map((program) => {
+    const trainers = programTrainerNames(program);
+    const status = programStatusLabel(program.status);
+    if (isOps) {
+      const submitted = new Date(program.updatedAt).toLocaleDateString(undefined, {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
+      return [program.title, trainers, submitted, program._count?.enrollments ?? 0, status];
+    }
+    return [program.title, trainers, program.category, program._count?.weeks ?? 0, status];
+  });
+  return { header, rows };
+}
 
 export default function AdminCoursesPage() {
   const { user } = useAuth();
@@ -45,11 +68,36 @@ export default function AdminCoursesPage() {
     );
   }, [programs, searchQuery]);
 
+  const sheet = courseSheet(visible, isOps);
+  const stamp = new Date().toISOString().slice(0, 10);
+
   return (
     <>
       <AdminPageHeader
         title={isOps ? "Programs" : "Courses"}
         subtitle={isOps ? "Review programs and monitor enrollments." : "Every program on the platform."}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              disabled={visible.length === 0}
+              onClick={() => downloadCsv(`courses-${stamp}.csv`, sheet.header, sheet.rows)}
+            >
+              <FileSpreadsheet className="h-4 w-4" />
+              Export CSV
+            </button>
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              disabled={visible.length === 0}
+              onClick={() => downloadExcel(`courses-${stamp}.xls`, sheet.header, sheet.rows)}
+            >
+              <FileSpreadsheet className="h-4 w-4" />
+              Export Excel
+            </button>
+          </div>
+        }
       />
       {error ? <ErrorState message={error} /> : null}
       {programs === null && !error ? <LoadingState label="Loading programs..." /> : null}

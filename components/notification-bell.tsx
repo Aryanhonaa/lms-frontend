@@ -12,7 +12,12 @@ function formatWhen(iso: string): string {
   return new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
-export function NotificationBell({ role, allHref }: { role: "trainee" | "trainer"; allHref: string }) {
+function notificationMeta(item: NotificationItem): string {
+  const course = item.programTitle && item.programTitle !== item.batchName ? item.programTitle : null;
+  return [item.batchName, course, formatWhen(item.createdAt)].filter(Boolean).join(" · ");
+}
+
+export function NotificationBell({ role, allHref }: { role: "trainee" | "trainer" | "team-lead"; allHref: string }) {
   const pathname = usePathname();
   const rootRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -130,10 +135,7 @@ export function NotificationBell({ role, allHref }: { role: "trainee" | "trainer
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium text-slate-900">{item.title}</span>
                       <span className="mt-0.5 line-clamp-2 block text-xs text-slate-500">{item.body}</span>
-                      <span className="mt-1 block text-xs text-slate-400">
-                        {item.programTitle ? `${item.programTitle} · ` : ""}
-                        {formatWhen(item.createdAt)}
-                      </span>
+                      <span className="mt-1 block text-xs text-slate-400">{notificationMeta(item)}</span>
                     </span>
                   </Link>
                 </li>

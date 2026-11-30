@@ -41,7 +41,9 @@ export function ConfirmDialog({
       return;
     }
     const previous = document.activeElement as HTMLElement | null;
-    cancelRef.current?.focus();
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    cancelRef.current?.focus({ preventScroll: true });
 
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
@@ -52,7 +54,8 @@ export function ConfirmDialog({
     document.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("keydown", onKey, true);
-      previous?.focus();
+      document.body.style.overflow = previousOverflow;
+      previous?.focus({ preventScroll: true });
     };
   }, [open]);
 

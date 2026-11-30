@@ -7,7 +7,10 @@ import { TraineeCourseFilters } from "@/components/trainee-course-filters";
 import { TraineeShell } from "@/components/trainee-shell";
 import { LearnWorkspace } from "@/features/learning/learn-workspace";
 import { useTraineeEnrollment } from "@/hooks/use-trainee-enrollment";
+import { SwotReadGrid, relativeSwotTime } from "@/components/swot/swot-grid";
+import { getMySwot } from "@/lib/api/swot";
 import { getTraineeLearnView } from "@/lib/api/learning";
+import type { SwotVersion } from "@/types/swot";
 import { ApiClientError } from "@/lib/api/client";
 import {
   courseOptionsFromEnrollments,
@@ -38,6 +41,25 @@ function LearnClient() {
   });
   const [view, setView] = useState<LearnView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sharedSwot, setSharedSwot] = useState<SwotVersion[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getMySwot()
+      .then((payload) => {
+        if (!cancelled) {
+          setSharedSwot(payload.swots);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSharedSwot([]);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   function replaceScope(programId: string, batchId: string, keepItem: boolean) {
     const params = new URLSearchParams();
@@ -73,18 +95,21 @@ function LearnClient() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- sync missing URL course once enrollments load
   }, [filters.ready, filters.programId, filters.batchId, requestedId, filters.enrollments]);
 
+  const learnProgramId = requestedId || (filters.ready ? filters.programId : "");
+  const learnBatchId = requestedBatch || (filters.ready ? filters.batchId : "");
+
   useEffect(() => {
-    if (!filters.ready || !filters.programId) {
+    if (!learnProgramId) {
       if (filters.ready && filters.enrollments.length === 0) {
         setView(null);
       }
       return;
     }
-    if (filters.batches.length > 0 && !filters.batchId) {
+    if (!requestedId && filters.batches.length > 0 && !learnBatchId) {
       return;
     }
     let cancelled = false;
-    getTraineeLearnView(filters.programId, filters.batchId || undefined)
+    getTraineeLearnView(learnProgramId, learnBatchId || undefined)
       .then((payload) => {
         if (!cancelled) {
           setView(payload);
@@ -99,7 +124,7 @@ function LearnClient() {
     return () => {
       cancelled = true;
     };
-  }, [filters.ready, filters.programId, filters.batchId]);
+  }, [learnProgramId, learnBatchId, requestedId, filters.ready, filters.batches.length, filters.enrollments.length]);
 
   if (!user) {
     return null;
@@ -188,23 +213,60 @@ function LearnClient() {
           </div>
         </div>
       ) : null}
+      {sharedSwot
+        .filter((swot) => !filters.batchId || swot.batchId === filters.batchId)
+        .map((swot) => (
+          <details key={swot.id} className="mx-4 mt-4 rounded-2xl border border-slate-200 bg-white md:mx-8">
+            <summary className="cursor-pointer list-none px-4 py-3 text-sm font-semibold text-slate-900">
+              Feedback · {swot.batchName}
+              <span className="mt-0.5 block text-xs font-normal text-slate-500">
+                Read only · {swot.author.name} · {relativeSwotTime(swot.createdAt)}
+              </span>
+            </summary>
+            <div className="px-4 pb-4">
+              <SwotReadGrid value={swot} hideNotes />
+            </div>
+          </details>
+        ))}
       {view ? (
         <LearnWorkspace
           view={view}
-          batchId={filters.batchId || undefined}
+          batchId={filters.batchId || learnBatchId || undefined}
           currentType={currentType}
           currentId={currentId}
           onViewChange={setView}
           toolbar={toolbar}
         />
+      ) : !loadError && !(filters.ready && filters.enrollments.length === 0) ? (
+        <LearnSkeleton />
       ) : null}
     </TraineeShell>
   );
 }
 
+function LearnSkeleton() {
+  return (
+    <div className="space-y-4 px-4 py-6 md:px-8" aria-busy="true" aria-label="Loading your course">
+      <div className="h-10 w-64 animate-pulse rounded-xl bg-slate-200" />
+      <div className="grid gap-4 lg:grid-cols-[16rem_1fr]">
+        <div className="space-y-2">
+          {Array.from({ length: 6 }, (_, index) => (
+            <div key={index} className="h-12 animate-pulse rounded-xl bg-slate-200" />
+          ))}
+        </div>
+        <div className="space-y-3">
+          <div className="h-8 w-48 animate-pulse rounded-lg bg-slate-200" />
+          <div className="h-40 animate-pulse rounded-2xl bg-slate-200" />
+          <div className="h-24 animate-pulse rounded-2xl bg-slate-100" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function TraineeLearnPage() {
   return (
-    <Suspense fallback={<p className="px-8 py-16 text-slate-500">Loading your journey…</p>}>
+    <Suspense fallback={<LearnSkeleton />}>
       <LearnClient />
     </Suspense>
   );

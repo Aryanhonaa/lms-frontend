@@ -67,6 +67,7 @@ const TRAINEE_NAV: NavSection[] = [
     items: [
       { href: "/trainee/assessments", label: "Quizzes", hint: "Practice & exams", icon: ClipboardCheck },
       { href: "/trainee/assignments", label: "Assignments", hint: "Tasks to submit", icon: ListChecks },
+      { href: "/trainee/swot", label: "SWOT", hint: "What your trainer shared", icon: ClipboardCheck },
       { href: "/trainee/calendar", label: "Calendar", hint: "Sessions & deadlines", icon: CalendarDays },
     ],
   },
@@ -392,7 +393,7 @@ export function TraineeShell({
                   </Link>
                   <SignOutButton className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-slate-600 transition duration-150 hover:bg-slate-50">
                     <LogOut className="h-4 w-4" />
-                    Logout
+                    Log out
                   </SignOutButton>
                 </div>
               </div>

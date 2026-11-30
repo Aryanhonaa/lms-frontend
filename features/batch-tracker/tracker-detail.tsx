@@ -18,8 +18,14 @@ import {
   UserX,
   type LucideIcon,
 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useAuth } from "@/providers/auth-provider";
+import { SwotDrawer } from "@/components/swot/swot-drawer";
+import { relativeSwotTime } from "@/components/swot/swot-grid";
 import { Dialog } from "@/components/ui/dialog";
+import { ResultDialog } from "@/components/ui/result-dialog";
+import { ReassignHandoverDialog, RevokeHandoverDialog } from "@/features/batch-tracker/handover-manage-dialogs";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/empty-state";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import {
@@ -29,6 +35,7 @@ import {
   updateTrackedBatch,
   type TrackerRole,
 } from "@/lib/api/batch-tracker";
+import { getBatchSwotStatus } from "@/lib/api/swot";
 import { ApiClientError } from "@/lib/api/client";
 import { EnrollTraineesDialog } from "@/features/trainer/enroll-trainees-dialog";
 import { cardClass, primaryButtonClass, secondaryButtonClass } from "@/lib/ui/form-classes";
@@ -458,6 +465,16 @@ function TraineeJourney({ row, batch }: { row: TrackerTrainee; batch: TrackerBat
   );
 }
 
+function startVerb(batch: { startDate: string | null; status: string }): string {
+  if (!batch.startDate || batch.status === "UPCOMING") {
+    return "Starts";
+  }
+  const start = new Date(`${batch.startDate.slice(0, 10)}T00:00:00`);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return start.getTime() > today.getTime() ? "Starts" : "Started";
+}
+
 export function BatchTrackerDetail({
   role,
   batchId,
@@ -468,6 +485,7 @@ export function BatchTrackerDetail({
   onLoaded?: (title: string) => void;
 }) {
   const router = useRouter();
+  const { user } = useAuth();
   const [data, setData] = useState<TrackerDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -477,12 +495,16 @@ export function BatchTrackerDetail({
   const [joinedTarget, setJoinedTarget] = useState<TrackerTrainee | null>(null);
   const [removeTarget, setRemoveTarget] = useState<{ enrollmentId: string; name: string } | null>(null);
   const [handover, setHandover] = useState<{ key: number; preselected: string[] } | null>(null);
+  const [teamLeadNotice, setTeamLeadNotice] = useState<string | null>(null);
+  const [manageHandover, setManageHandover] = useState<{ action: "revoke" | "reassign"; row: TrackerTrainee } | null>(null);
   const [enrollOpen, setEnrollOpen] = useState(false);
   const [coursesOpen, setCoursesOpen] = useState(false);
   const [teamOpen, setTeamOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [courseFilter, setCourseFilter] = useState<string>("all");
   const [busy, setBusy] = useState(false);
+  const [swotStatus, setSwotStatus] = useState<Record<string, { hasSwot: boolean; lastUpdatedAt: string | null }>>({});
+  const [swotTrainee, setSwotTrainee] = useState<{ id: string; name: string } | null>(null);
 
   const load = useCallback(async () => {
     const payload = await getBatchTrackerDetail(role, batchId);
@@ -510,6 +532,29 @@ export function BatchTrackerDetail({
       cancelled = true;
     };
   }, [batchId, onLoaded, role]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getBatchSwotStatus(batchId, role)
+      .then((payload) => {
+        if (cancelled) {
+          return;
+        }
+        const next: Record<string, { hasSwot: boolean; lastUpdatedAt: string | null }> = {};
+        for (const row of payload.trainees) {
+          next[row.traineeId] = { hasSwot: row.hasSwot, lastUpdatedAt: row.lastUpdatedAt };
+        }
+        setSwotStatus(next);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSwotStatus({});
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [batchId, role]);
 
   const refresh = useCallback(
     async (message?: string) => {
@@ -542,10 +587,20 @@ export function BatchTrackerDetail({
   const activeCourseId = courseFilter === "all" ? "all" : courseOptions.some((c) => c.id === courseFilter) ? courseFilter : (courseOptions[0]?.id ?? "all");
 
   const rows = useMemo(() => (data ? data.trainees.filter(FILTERS[filter].match) : []), [data, filter]);
+  const superAdmin = user?.role === "SUPER_ADMIN";
   const handoverCandidates = useMemo(
-    () => (data ? data.trainees.filter((row) => row.certified && !row.handedOverAt) : []),
-    [data],
+    () =>
+      data
+        ? data.trainees.filter((row) => !isExited(row) && !row.handedOverAt && (superAdmin || row.certified))
+        : [],
+    [data, superAdmin],
   );
+  const handoverDisabledReason =
+    handoverCandidates.length > 0
+      ? null
+      : superAdmin
+        ? "Everyone still in this batch has already been handed over."
+        : "Hand over opens after a trainee is certified. None are certified yet.";
 
   function progressFor(row: TrackerTrainee): number {
     if (activeCourseId === "all") {
@@ -602,10 +657,29 @@ export function BatchTrackerDetail({
     const actions: MenuAction[] = [
       { label: "Change joining date", icon: CalendarClock, onSelect: () => setJoinedTarget(row) },
     ];
-    if (row.certified && !row.handedOverAt) {
+    if (role === "admin" && user?.role === "SUPER_ADMIN" && row.teamLeadHandover) {
+        actions.push(
+          {
+            label: "Reassign Team Lead",
+            hint: `Currently with ${row.teamLeadHandover.teamLeadName}`,
+            icon: Users,
+            onSelect: () => setManageHandover({ action: "reassign", row }),
+          },
+          {
+            label: "Revoke Team Lead handover",
+            hint: "Remove this trainee from the Team Lead",
+            icon: Undo2,
+            onSelect: () => setManageHandover({ action: "revoke", row }),
+            danger: true,
+          },
+        );
+    }
+    if (!row.handedOverAt && (user?.role === "SUPER_ADMIN" || row.certified)) {
       actions.push({
         label: "Hand over",
-        hint: "Move to a sales floor team",
+        hint: row.certified
+          ? "Send them to a team. That team's Team Lead can view them."
+          : "Not certified yet. A Super Admin can hand them over with a reason.",
         icon: Send,
         onSelect: () => setHandover({ key: Date.now(), preselected: [row.enrollmentId] }),
       });
@@ -695,7 +769,7 @@ export function BatchTrackerDetail({
               .join(" · ")}
           </p>
           <p className="mt-0.5 text-sm text-slate-500 tabular-nums">
-            {batch.startDate ? `Started ${formatDay(batch.startDate, true)}` : "No start date"}
+            {batch.startDate ? `${startVerb(batch)} ${formatDay(batch.startDate, true)}` : "No start date"}
             {batch.targetCompletionDate ? ` · Target ${formatDay(batch.targetCompletionDate, true)}` : ""}
             {batch.actualCompletionDate
               ? ` · Completed ${formatDay(batch.actualCompletionDate, true)}`
@@ -717,6 +791,9 @@ export function BatchTrackerDetail({
                 <BookOpen className="h-4 w-4" />
                 Edit courses
               </button>
+              <Link href={`/trainer/given-assignments/new?batchId=${batch.id}`} className={secondaryButtonClass}>
+                Give assignment
+              </Link>
               <button type="button" className={secondaryButtonClass} onClick={() => setEnrollOpen(true)}>
                 <UserPlus className="h-4 w-4" />
                 Enroll trainees
@@ -757,16 +834,18 @@ export function BatchTrackerDetail({
             </button>
           ) : null}
           {data.canManage ? (
-            <button
-              type="button"
-              className={primaryButtonClass}
-              disabled={handoverCandidates.length === 0}
-              onClick={() =>
-                setHandover({ key: Date.now(), preselected: handoverCandidates.map((row) => row.enrollmentId) })
-              }
-            >
-              Hand over{handoverCandidates.length > 0 ? ` (${handoverCandidates.length})` : ""}
-            </button>
+            <span title={handoverDisabledReason ?? undefined} className={handoverDisabledReason ? "inline-flex" : undefined}>
+              <button
+                type="button"
+                className={primaryButtonClass}
+                disabled={handoverCandidates.length === 0}
+                onClick={() =>
+                  setHandover({ key: Date.now(), preselected: handoverCandidates.map((row) => row.enrollmentId) })
+                }
+              >
+                Hand over{handoverCandidates.length > 0 ? ` (${handoverCandidates.length})` : ""}
+              </button>
+            </span>
           ) : null}
           {role === "trainer" && data.canManage ? (
             <button
@@ -922,6 +1001,7 @@ export function BatchTrackerDetail({
                   <th scope="col" className="px-3 py-2.5 font-medium">Progress</th>
                   <th scope="col" className="px-3 py-2.5 font-medium">Final exam</th>
                   <th scope="col" className="px-3 py-2.5 font-medium">Team</th>
+                  <th scope="col" className="px-3 py-2.5 font-medium">SWOT</th>
                   <th scope="col" className="px-3 py-2.5"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
@@ -938,7 +1018,17 @@ export function BatchTrackerDetail({
                     >
                       <td className="px-5 py-3">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium text-slate-900">{row.trainee.name}</span>
+                          <Link
+                            href={
+                              role === "trainer"
+                                ? `/trainer/trainees/${row.trainee.id}?batchId=${batch.id}`
+                                : `/admin/trainees/${row.trainee.id}`
+                            }
+                            className="font-medium text-slate-900 hover:text-violet-700"
+                            onClick={(event) => event.stopPropagation()}
+                          >
+                            {row.trainee.name}
+                          </Link>
                           {row.joinedLate ? <LateTag /> : null}
                         </div>
                         {exited && (row.exitedAt || row.exitReason) ? (
@@ -974,6 +1064,33 @@ export function BatchTrackerDetail({
                         {exam ? (exam.needsReview ? "Grading" : `${exam.score ?? "–"}%`) : "–"}
                       </td>
                       <td className="px-3 py-3 text-slate-600">{row.team?.name ?? "–"}</td>
+                      <td className="px-3 py-3">
+                        {(() => {
+                          const status = swotStatus[row.trainee.id];
+                          const filled = status?.hasSwot;
+                          const tip = filled && status.lastUpdatedAt
+                            ? `SWOT updated ${relativeSwotTime(status.lastUpdatedAt)}`
+                            : "No SWOT yet";
+                          return (
+                            <button
+                              type="button"
+                              title={tip}
+                              aria-label={tip}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                if (role === "trainer") {
+                                  setSwotTrainee({ id: row.trainee.id, name: row.trainee.name });
+                                } else {
+                                  router.push(`/admin/trainees/${row.trainee.id}`);
+                                }
+                              }}
+                              className={`inline-block h-3 w-3 rounded-full ring-2 ring-offset-2 ${
+                                filled ? "bg-violet-600 ring-violet-200" : "bg-transparent ring-slate-300"
+                              }`}
+                            />
+                          );
+                        })()}
+                      </td>
                       <td className="px-3 py-3 text-right">
                         {data.canManage ? <RowMenu actions={actionsFor(row)} label={row.trainee.name} /> : null}
                       </td>
@@ -985,6 +1102,22 @@ export function BatchTrackerDetail({
           </div>
         )}
       </section>
+
+      <SwotDrawer
+        traineeId={role === "trainer" ? swotTrainee?.id ?? null : null}
+        traineeName={swotTrainee?.name}
+        batchId={batch.id}
+        onClose={() => setSwotTrainee(null)}
+        onSaved={() => {
+          void getBatchSwotStatus(batchId, role).then((payload) => {
+            const next: Record<string, { hasSwot: boolean; lastUpdatedAt: string | null }> = {};
+            for (const row of payload.trainees) {
+              next[row.traineeId] = { hasSwot: row.hasSwot, lastUpdatedAt: row.lastUpdatedAt };
+            }
+            setSwotStatus(next);
+          });
+        }}
+      />
 
       <Dialog open={Boolean(viewing)} title={viewing?.trainee.name ?? ""} onClose={() => setViewing(null)} side>
         {viewing ? <TraineeJourney row={viewing} batch={batch} /> : null}
@@ -1069,6 +1202,7 @@ export function BatchTrackerDetail({
             programTitle={batch.program.title}
             batchId={batch.id}
             batchName={batch.name}
+            batchStart={batch.startDate}
             onClose={() => setEnrollOpen(false)}
             onEnrolled={() => void refresh()}
           />
@@ -1087,10 +1221,41 @@ export function BatchTrackerDetail({
           onClose={() => setHandover(null)}
           onDone={() => {
             setHandover(null);
-            void refresh("Handed over to the sales floor.");
+            void refresh("Handed over.");
           }}
         />
       ) : null}
+      {manageHandover?.action === "revoke" && manageHandover.row.teamLeadHandover ? (
+        <RevokeHandoverDialog
+          handoverId={manageHandover.row.teamLeadHandover.id}
+          traineeName={manageHandover.row.trainee.name}
+          teamLeadName={manageHandover.row.teamLeadHandover.teamLeadName}
+          onClose={() => setManageHandover(null)}
+          onDone={(message) => {
+            setTeamLeadNotice(message);
+            void refresh();
+          }}
+        />
+      ) : null}
+      {manageHandover?.action === "reassign" && manageHandover.row.teamLeadHandover ? (
+        <ReassignHandoverDialog
+          handoverId={manageHandover.row.teamLeadHandover.id}
+          traineeName={manageHandover.row.trainee.name}
+          teamLeadName={manageHandover.row.teamLeadHandover.teamLeadName}
+          onClose={() => setManageHandover(null)}
+          onDone={(message) => {
+            setTeamLeadNotice(message);
+            void refresh();
+          }}
+        />
+      ) : null}
+      <ResultDialog
+        open={Boolean(teamLeadNotice)}
+        tone="success"
+        title="Handover complete"
+        description={teamLeadNotice ?? ""}
+        onPrimary={() => setTeamLeadNotice(null)}
+      />
     </div>
   );
 }

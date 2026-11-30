@@ -18,6 +18,7 @@ export function EnrollTraineesDialog({
   programTitle,
   batchId,
   batchName,
+  batchStart,
   onClose,
   onEnrolled,
 }: {
@@ -26,8 +27,9 @@ export function EnrollTraineesDialog({
   programTitle: string;
   batchId: string;
   batchName: string;
+  batchStart?: string | null;
   onClose: () => void;
-  onEnrolled?: () => void;
+  onEnrolled?: (enrolledCount: number) => void;
 }) {
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -37,7 +39,8 @@ export function EnrollTraineesDialog({
   const [result, setResult] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [today] = useState(localToday);
-  const [joinedAt, setJoinedAt] = useState(today);
+  const defaultJoined = batchStart && batchStart > today ? batchStart.slice(0, 10) : today;
+  const [joinedAt, setJoinedAt] = useState(defaultJoined);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebounced(query), 250);
@@ -74,7 +77,7 @@ export function EnrollTraineesDialog({
     setTrainees(null);
     setError(null);
     setResult(null);
-    setJoinedAt(today);
+    setJoinedAt(defaultJoined);
     onClose();
   }
 
@@ -105,7 +108,7 @@ export function EnrollTraineesDialog({
     setResult(null);
     try {
       const payload = await enrollIntoBatch(batchId, [...selected], joinedAt || undefined);
-      onEnrolled?.();
+      onEnrolled?.(payload.enrolledCount);
       if (payload.enrolledCount > 0) {
         close();
         return;
