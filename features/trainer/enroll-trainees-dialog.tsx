@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { CalendarDays, Check, Search, Users } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
+import { UserAvatar } from "@/components/user-avatar";
 import { enrollIntoBatch } from "@/lib/api/batches";
 import { listEligibleTrainees, type EligibleTrainee } from "@/lib/api/enrollments";
 import { ApiClientError } from "@/lib/api/client";
@@ -81,8 +83,12 @@ export function EnrollTraineesDialog({
     onClose();
   }
 
-  const selectedCount = selected.size;
   const available = useMemo(() => trainees ?? [], [trainees]);
+  const enrollable = useMemo(() => available.filter((row) => !row.enrolled), [available]);
+  const alreadyEnrolledCount = available.length - enrollable.length;
+  const selectedCount = selected.size;
+  const visibleSelectedCount = enrollable.filter((row) => selected.has(row.id)).length;
+  const allVisibleSelected = enrollable.length > 0 && visibleSelectedCount === enrollable.length;
 
   function toggle(id: string, enrolled: boolean) {
     if (enrolled) {
@@ -97,6 +103,30 @@ export function EnrollTraineesDialog({
       }
       return next;
     });
+  }
+
+  function selectAllVisible() {
+    setSelected((current) => {
+      const next = new Set(current);
+      for (const row of enrollable) {
+        next.add(row.id);
+      }
+      return next;
+    });
+  }
+
+  function clearVisible() {
+    setSelected((current) => {
+      const next = new Set(current);
+      for (const row of enrollable) {
+        next.delete(row.id);
+      }
+      return next;
+    });
+  }
+
+  function clearAll() {
+    setSelected(new Set());
   }
 
   async function enroll() {
@@ -132,31 +162,62 @@ export function EnrollTraineesDialog({
   }
 
   return (
-      <Dialog
-        open={open}
-        title={batchName ? `Enroll into ${batchName}` : "Enroll Trainees"}
-        onClose={close}
-        side
-        footer={
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-slate-600">Selected: {selectedCount}</p>
-            <div className="flex gap-2">
-              <button type="button" className={secondaryButtonClass} onClick={close}>
+    <Dialog
+      open={open}
+      title={batchName ? `Enroll into ${batchName}` : "Enroll trainees"}
+      onClose={close}
+      side
+      footer={
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-slate-900">
+              {selectedCount === 0
+                ? "No trainees selected"
+                : `${selectedCount} trainee${selectedCount === 1 ? "" : "s"} selected`}
+            </p>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {enrollable.length} available
+              {alreadyEnrolledCount > 0 ? ` · ${alreadyEnrolledCount} already in batch` : ""}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {selectedCount > 0 ? (
+              <button type="button" className={secondaryButtonClass} disabled={busy} onClick={clearAll}>
+                Clear
+              </button>
+            ) : (
+              <button type="button" className={secondaryButtonClass} disabled={busy} onClick={close}>
                 Cancel
               </button>
-              <button type="button" className={primaryButtonClass} disabled={busy || selectedCount === 0} onClick={() => void enroll()}>
-                {busy ? "Enrolling…" : "Enroll Selected"}
-              </button>
-            </div>
+            )}
+            <button
+              type="button"
+              className={primaryButtonClass}
+              disabled={busy || selectedCount === 0}
+              onClick={() => void enroll()}
+            >
+              {busy
+                ? "Enrolling…"
+                : selectedCount === 0
+                  ? "Enroll selected"
+                  : `Enroll ${selectedCount} trainee${selectedCount === 1 ? "" : "s"}`}
+            </button>
           </div>
-        }
-      >
-      <p className="mb-4 text-sm text-slate-600">
-        {programTitle}
-        {batchName ? ` · ${batchName}` : ""}
-      </p>
-      <label className="mb-4 flex items-center justify-between gap-3 text-sm">
-        <span className="font-medium text-slate-800">Joined on</span>
+        </div>
+      }
+    >
+      <div className="mb-4 rounded-xl bg-slate-50 px-3.5 py-3 ring-1 ring-slate-950/5">
+        <p className="text-sm font-medium text-slate-900">{programTitle}</p>
+        <p className="mt-0.5 text-xs text-slate-500">
+          {batchName ? `Batch · ${batchName}` : "Choose who should join this batch"}
+        </p>
+      </div>
+
+      <label className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-3">
+        <span className="inline-flex items-center gap-2 text-sm font-medium text-slate-800">
+          <CalendarDays className="h-4 w-4 text-slate-400" />
+          Joined on
+        </span>
         <input
           type="date"
           value={joinedAt}
@@ -165,57 +226,130 @@ export function EnrollTraineesDialog({
           className={`${fieldClass} max-w-44`}
         />
       </label>
-      <label className="mb-4 block text-sm">
+
+      <label className="relative mb-3 block">
         <span className="sr-only">Search trainees</span>
+        <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search by name or email"
-          className={fieldClass}
+          className={`${fieldClass} pl-9`}
         />
       </label>
 
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <p className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
+          <Users className="h-3.5 w-3.5" />
+          {trainees === null
+            ? "Loading…"
+            : debounced
+              ? `${available.length} match${available.length === 1 ? "" : "es"}`
+              : `${enrollable.length} ready to enroll`}
+        </p>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-violet-700 transition hover:bg-violet-50 disabled:opacity-40"
+            disabled={enrollable.length === 0 || allVisibleSelected}
+            onClick={selectAllVisible}
+          >
+            Select all{debounced ? " matches" : ""}
+          </button>
+          <button
+            type="button"
+            className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 disabled:opacity-40"
+            disabled={visibleSelectedCount === 0}
+            onClick={clearVisible}
+          >
+            Clear visible
+          </button>
+        </div>
+      </div>
+
       {error ? (
-        <p role="alert" className="mb-3 text-sm text-red-700">
+        <p role="alert" className="mb-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-100">
           {error}
         </p>
       ) : null}
-      {result ? <p className="mb-3 text-sm text-emerald-700">{result}</p> : null}
-
-      {trainees === null && !error ? <p className="text-sm text-slate-500">Loading trainees...</p> : null}
-      {trainees && available.length === 0 ? (
-        <p className="text-sm text-slate-500">
-          {debounced ? "No trainees found." : "No eligible trainees available for enrollment."}
+      {result ? (
+        <p className="mb-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800 ring-1 ring-emerald-100">
+          {result}
         </p>
       ) : null}
 
-      <ul className="space-y-1">
-        {available.map((trainee) => {
-          const checked = selected.has(trainee.id);
-          return (
-            <li key={trainee.id}>
-              <label
-                className={`flex cursor-pointer items-start gap-3 rounded-xl px-2 py-2 ${
-                  trainee.enrolled ? "cursor-default opacity-70" : "hover:bg-slate-50"
-                }`}
-              >
-                <input
-                  type="checkbox"
-                  className="mt-1"
-                  checked={checked}
+      {trainees === null && !error ? (
+        <div className="space-y-2" aria-hidden>
+          {Array.from({ length: 6 }, (_, index) => (
+            <div key={index} className="h-14 animate-pulse rounded-xl bg-slate-100" />
+          ))}
+        </div>
+      ) : null}
+
+      {trainees && available.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-200 px-4 py-10 text-center">
+          <Users className="mx-auto h-8 w-8 text-slate-300" />
+          <p className="mt-2 text-sm font-medium text-slate-800">
+            {debounced ? "No trainees match that search" : "No eligible trainees"}
+          </p>
+          <p className="mt-1 text-sm text-slate-500">
+            {debounced
+              ? "Try another name or email."
+              : "Everyone eligible may already be enrolled in this batch."}
+          </p>
+        </div>
+      ) : null}
+
+      {available.length > 0 ? (
+        <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200">
+          {available.map((trainee) => {
+            const checked = selected.has(trainee.id);
+            return (
+              <li key={trainee.id}>
+                <button
+                  type="button"
                   disabled={trainee.enrolled}
-                  onChange={() => toggle(trainee.id, trainee.enrolled)}
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium text-slate-900">{trainee.name}</span>
-                  <span className="block text-xs text-slate-500">{trainee.email}</span>
-                </span>
-                {trainee.enrolled ? <span className="text-xs font-medium text-emerald-700">Already enrolled</span> : null}
-              </label>
-            </li>
-          );
-        })}
-      </ul>
+                  onClick={() => toggle(trainee.id, trainee.enrolled)}
+                  className={`flex w-full items-center gap-3 px-3 py-3 text-left transition ${
+                    trainee.enrolled
+                      ? "cursor-default bg-slate-50/80"
+                      : checked
+                        ? "bg-violet-50 hover:bg-violet-50"
+                        : "bg-white hover:bg-slate-50"
+                  }`}
+                >
+                  <span
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
+                      trainee.enrolled
+                        ? "border-slate-200 bg-slate-100 text-slate-300"
+                        : checked
+                          ? "border-violet-600 bg-violet-600 text-white"
+                          : "border-slate-300 bg-white text-transparent"
+                    }`}
+                    aria-hidden
+                  >
+                    <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                  </span>
+                  <UserAvatar name={trainee.name} size="sm" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium text-slate-900">{trainee.name}</span>
+                    <span className="block truncate text-xs text-slate-500">{trainee.email}</span>
+                  </span>
+                  {trainee.enrolled ? (
+                    <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-100">
+                      Enrolled
+                    </span>
+                  ) : checked ? (
+                    <span className="shrink-0 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-semibold text-violet-800">
+                      Selected
+                    </span>
+                  ) : null}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
     </Dialog>
   );
 }

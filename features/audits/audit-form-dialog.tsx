@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FileAudio, ImagePlus, Trash2, Upload } from "lucide-react";
+import { FileAudio, ImagePlus, MessageSquare, Phone, Trash2, Upload } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { RequiredMark } from "@/components/ui/required-mark";
 import {
@@ -13,6 +13,9 @@ import {
 import { ApiClientError } from "@/lib/api/client";
 import { fieldClass, primaryButtonClass, secondaryButtonClass } from "@/lib/ui/form-classes";
 import type { AuditType, TraineeAudit } from "@/types/audit";
+
+const labelClass = "text-xs font-semibold tracking-wide text-slate-500 uppercase";
+const sectionClass = "rounded-2xl border border-slate-100 bg-slate-50/60 p-4";
 
 type Props = {
   open: boolean;
@@ -199,6 +202,13 @@ function AuditFormFields({
     }
   }
 
+  const scoreNum = Number(score);
+  const maxNum = Number(maxScore);
+  const scorePct =
+    Number.isFinite(scoreNum) && Number.isFinite(maxNum) && maxNum > 0
+      ? Math.min(100, Math.max(0, Math.round((scoreNum / maxNum) * 100)))
+      : null;
+
   return (
     <Dialog
       open
@@ -209,78 +219,122 @@ function AuditFormFields({
         if (!busy) onClose();
       }}
       footer={
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-xs text-slate-500">
-            {traineeName} · {batchName}
-          </p>
-          <div className="flex gap-2">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium text-slate-800">{traineeName}</p>
+            <p className="truncate text-xs text-slate-500">{batchName}</p>
+          </div>
+          <div className="flex shrink-0 gap-2">
             <button type="button" className={secondaryButtonClass} disabled={busy} onClick={onClose}>
               Cancel
             </button>
-            <button type="button" className={primaryButtonClass} disabled={busy || !auditType} onClick={() => void submit()}>
+            <button
+              type="button"
+              className={primaryButtonClass}
+              disabled={busy || !auditType}
+              onClick={() => void submit()}
+            >
               {busy ? (progress != null ? `Uploading ${progress}%` : "Saving…") : "Save audit"}
             </button>
           </div>
         </div>
       }
     >
-      <div className="space-y-5">
-        <div>
-          <p className="text-sm font-medium text-slate-800">
+      <div className="space-y-4">
+        <section className={sectionClass}>
+          <p className={labelClass}>
             Audit type
             <RequiredMark />
           </p>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            {(["CALL", "CHAT"] as const).map((type) => (
-              <button
-                key={type}
-                type="button"
-                disabled={editing}
-                onClick={() => chooseType(type)}
-                className={`rounded-xl border px-4 py-3 text-sm font-semibold transition ${
-                  auditType === type
-                    ? "border-violet-300 bg-violet-50 text-violet-900 ring-1 ring-violet-200"
-                    : "border-slate-200 text-slate-600 hover:bg-slate-50"
-                }`}
-              >
-                {type === "CALL" ? "Call" : "Chat"}
-              </button>
-            ))}
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {(
+              [
+                {
+                  id: "CALL" as const,
+                  title: "Call",
+                  hint: "Recording + duration",
+                  icon: Phone,
+                },
+                {
+                  id: "CHAT" as const,
+                  title: "Chat",
+                  hint: "Screenshots",
+                  icon: MessageSquare,
+                },
+              ] as const
+            ).map((type) => {
+              const active = auditType === type.id;
+              const Icon = type.icon;
+              return (
+                <button
+                  key={type.id}
+                  type="button"
+                  disabled={editing}
+                  onClick={() => chooseType(type.id)}
+                  className={`flex items-start gap-3 rounded-xl border px-3.5 py-3 text-left transition ${
+                    active
+                      ? "border-violet-300 bg-white text-violet-950 shadow-sm ring-1 ring-violet-200"
+                      : "border-transparent bg-white/70 text-slate-600 hover:border-slate-200 hover:bg-white"
+                  } disabled:cursor-not-allowed disabled:opacity-60`}
+                >
+                  <span
+                    className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+                      active ? "bg-violet-100 text-violet-700" : "bg-slate-100 text-slate-500"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold">{type.title}</span>
+                    <span className={`mt-0.5 block text-xs ${active ? "text-violet-700/80" : "text-slate-500"}`}>
+                      {type.hint}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
-          {fieldError.auditType ? <p className="mt-1 text-xs text-red-600">{fieldError.auditType}</p> : null}
-        </div>
+          {fieldError.auditType ? <p className="mt-2 text-xs text-red-600">{fieldError.auditType}</p> : null}
+        </section>
 
         {auditType ? (
           <>
             {!editing ? (
-              <div>
-                <p className="text-sm font-medium text-slate-800">
-                  {auditType === "CALL" ? "Call recording" : "Chat screenshots"}
-                  <RequiredMark />
-                </p>
+              <section className={sectionClass}>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className={labelClass}>
+                      {auditType === "CALL" ? "Call recording" : "Chat screenshots"}
+                      <RequiredMark />
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {auditType === "CALL"
+                        ? "One audio file · mp3, wav, m4a, ogg, webm · max 50 MB"
+                        : "Up to 10 images · png, jpg, webp · 10 MB each"}
+                    </p>
+                  </div>
+                </div>
+
                 <div
-                  className="mt-2 rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-6 text-center"
+                  className="mt-3 rounded-xl border border-dashed border-slate-300 bg-white px-4 py-5 text-center transition hover:border-violet-300"
                   onDragOver={(event) => event.preventDefault()}
                   onDrop={(event) => {
                     event.preventDefault();
                     onPickFiles(event.dataTransfer.files);
                   }}
                 >
-                  <Upload className="mx-auto h-5 w-5 text-slate-400" />
-                  <p className="mt-2 text-sm text-slate-600">
-                    Drag & drop or{" "}
+                  <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-violet-50 text-violet-700">
+                    <Upload className="h-4 w-4" />
+                  </span>
+                  <p className="mt-2.5 text-sm text-slate-700">
+                    Drop files here or{" "}
                     <button
                       type="button"
-                      className="font-semibold text-violet-700"
+                      className="font-semibold text-violet-700 hover:text-violet-800"
                       onClick={() => fileInputRef.current?.click()}
                     >
                       browse
                     </button>
-                  </p>
-                  <p className="mt-1 text-xs text-slate-400">
-                    {auditType === "CALL"
-                      ? "mp3, wav, m4a, ogg, webm · max 50 MB"
-                      : "png, jpg, webp · up to 10 files · 10 MB each"}
                   </p>
                   <input
                     ref={fileInputRef}
@@ -291,27 +345,38 @@ function AuditFormFields({
                     onChange={(event) => onPickFiles(event.target.files)}
                   />
                 </div>
+
                 {fieldError.recording || fieldError.screenshots ? (
-                  <p className="mt-1 text-xs text-red-600">{fieldError.recording || fieldError.screenshots}</p>
+                  <p className="mt-2 text-xs text-red-600">{fieldError.recording || fieldError.screenshots}</p>
                 ) : null}
+
                 {auditType === "CALL" && files[0] ? (
                   <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="flex items-center gap-2 text-sm font-medium text-slate-800">
-                        <FileAudio className="h-4 w-4 text-violet-600" />
-                        {files[0].name}
+                      <p className="flex min-w-0 items-center gap-2 text-sm font-medium text-slate-800">
+                        <FileAudio className="h-4 w-4 shrink-0 text-violet-600" />
+                        <span className="truncate">{files[0].name}</span>
                       </p>
-                      <button type="button" className="text-slate-400 hover:text-red-600" onClick={() => removeFile(0)}>
+                      <button
+                        type="button"
+                        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+                        onClick={() => removeFile(0)}
+                        aria-label="Remove recording"
+                      >
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
                     {previews[0] ? <audio controls src={previews[0]} className="mt-3 w-full" /> : null}
                   </div>
                 ) : null}
+
                 {auditType === "CHAT" && files.length > 0 ? (
                   <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
                     {files.map((file, index) => (
-                      <li key={`${file.name}-${index}`} className="relative overflow-hidden rounded-xl border border-slate-200">
+                      <li
+                        key={`${file.name}-${index}`}
+                        className="relative overflow-hidden rounded-xl border border-slate-200 bg-white"
+                      >
                         {previews[index] ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img src={previews[index]} alt="" className="h-28 w-full object-cover" />
@@ -322,8 +387,9 @@ function AuditFormFields({
                         )}
                         <button
                           type="button"
-                          className="absolute top-1.5 right-1.5 rounded-full bg-white/90 p-1 text-slate-600 shadow"
+                          className="absolute top-1.5 right-1.5 rounded-full bg-white/95 p-1 text-slate-600 shadow"
                           onClick={() => removeFile(index)}
+                          aria-label={`Remove ${file.name}`}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -331,99 +397,148 @@ function AuditFormFields({
                     ))}
                   </ul>
                 ) : null}
-              </div>
+              </section>
             ) : (
-              <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                Editing updates score, date, duration, and feedback. Replace files by creating a new audit.
+              <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs leading-5 text-amber-900">
+                Editing updates score, date, duration, and feedback. To replace files, create a new audit.
               </p>
             )}
 
-            {auditType === "CALL" ? (
-              <label className="grid gap-1 text-sm">
-                <span className="font-medium text-slate-800">
-                  Call duration
-                  <RequiredMark />
-                </span>
-                <input
-                  value={durationInput}
-                  onChange={(event) => setDurationInput(event.target.value)}
-                  placeholder="mm:ss or hh:mm:ss"
-                  className={fieldClass}
-                />
-                {fieldError.callDurationSeconds ? (
-                  <span className="text-xs text-red-600">{fieldError.callDurationSeconds}</span>
-                ) : (
-                  <span className="text-xs text-slate-500">
-                    {durationSeconds ? `Stored as ${durationSeconds} seconds` : "Example: 3:05"}
+            <section className={sectionClass}>
+              <p className={labelClass}>Details</p>
+              <div className={`mt-3 grid gap-3 ${auditType === "CALL" ? "sm:grid-cols-2" : ""}`}>
+                {auditType === "CALL" ? (
+                  <label className="grid gap-1.5">
+                    <span className="text-sm font-medium text-slate-800">
+                      Call duration
+                      <RequiredMark />
+                    </span>
+                    <input
+                      value={durationInput}
+                      onChange={(event) => setDurationInput(event.target.value)}
+                      placeholder="3:05"
+                      className={fieldClass}
+                    />
+                    {fieldError.callDurationSeconds ? (
+                      <span className="text-xs text-red-600">{fieldError.callDurationSeconds}</span>
+                    ) : (
+                      <span className="text-xs text-slate-500">
+                        {durationSeconds != null
+                          ? `${durationSeconds} seconds`
+                          : "Use mm:ss or hh:mm:ss"}
+                      </span>
+                    )}
+                  </label>
+                ) : null}
+
+                <label className="grid gap-1.5">
+                  <span className="text-sm font-medium text-slate-800">
+                    Audit date
+                    <RequiredMark />
                   </span>
-                )}
-              </label>
-            ) : null}
+                  <input
+                    type="date"
+                    value={auditDate}
+                    onChange={(event) => setAuditDate(event.target.value)}
+                    className={fieldClass}
+                  />
+                  {fieldError.auditDate ? (
+                    <span className="text-xs text-red-600">{fieldError.auditDate}</span>
+                  ) : null}
+                </label>
+              </div>
+            </section>
 
-            <label className="grid gap-1 text-sm">
-              <span className="font-medium text-slate-800">
-                Audit date
-                <RequiredMark />
-              </span>
-              <input type="date" value={auditDate} onChange={(event) => setAuditDate(event.target.value)} className={fieldClass} />
-              {fieldError.auditDate ? <span className="text-xs text-red-600">{fieldError.auditDate}</span> : null}
-            </label>
+            <section className={sectionClass}>
+              <div className="flex items-center justify-between gap-3">
+                <p className={labelClass}>Score & feedback</p>
+                {scorePct != null ? (
+                  <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold tabular-nums text-slate-700 ring-1 ring-slate-200">
+                    {scorePct}%
+                  </span>
+                ) : null}
+              </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="grid gap-1 text-sm">
-                <span className="font-medium text-slate-800">
-                  Score achieved
+              <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-end gap-2">
+                <label className="grid gap-1.5">
+                  <span className="text-sm font-medium text-slate-800">
+                    Score
+                    <RequiredMark />
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={score}
+                    onChange={(event) => setScore(event.target.value)}
+                    className={fieldClass}
+                    placeholder="0"
+                  />
+                </label>
+                <span className="mb-3 text-sm font-medium text-slate-400">/</span>
+                <label className="grid gap-1.5">
+                  <span className="text-sm font-medium text-slate-800">Max</span>
+                  <input
+                    type="number"
+                    min={1}
+                    step="0.01"
+                    value={maxScore}
+                    onChange={(event) => setMaxScore(event.target.value)}
+                    className={fieldClass}
+                  />
+                </label>
+              </div>
+              {fieldError.score || fieldError.maxScore ? (
+                <p className="mt-1.5 text-xs text-red-600">{fieldError.score || fieldError.maxScore}</p>
+              ) : null}
+
+              {scorePct != null ? (
+                <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-200/80">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      scorePct >= 80 ? "bg-emerald-500" : scorePct >= 60 ? "bg-amber-500" : "bg-rose-500"
+                    }`}
+                    style={{ width: `${scorePct}%` }}
+                  />
+                </div>
+              ) : null}
+
+              <label className="mt-4 grid gap-1.5">
+                <span className="text-sm font-medium text-slate-800">
+                  Feedback
                   <RequiredMark />
                 </span>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={score}
-                  onChange={(event) => setScore(event.target.value)}
-                  className={fieldClass}
+                <textarea
+                  rows={5}
+                  value={feedback}
+                  onChange={(event) => setFeedback(event.target.value)}
+                  className={`${fieldClass} min-h-[120px] resize-y`}
+                  placeholder="What went well and what to coach next"
                 />
-                {fieldError.score ? <span className="text-xs text-red-600">{fieldError.score}</span> : null}
+                <span className="flex justify-between text-xs text-slate-400">
+                  <span>{fieldError.feedback ? <span className="text-red-600">{fieldError.feedback}</span> : null}</span>
+                  <span>{feedback.trim().length}/5000</span>
+                </span>
               </label>
-              <label className="grid gap-1 text-sm">
-                <span className="font-medium text-slate-800">Max score</span>
-                <input
-                  type="number"
-                  min={1}
-                  step="0.01"
-                  value={maxScore}
-                  onChange={(event) => setMaxScore(event.target.value)}
-                  className={fieldClass}
-                />
-                {fieldError.maxScore ? <span className="text-xs text-red-600">{fieldError.maxScore}</span> : null}
-              </label>
-            </div>
-
-            <label className="grid gap-1 text-sm">
-              <span className="font-medium text-slate-800">
-                Feedback
-                <RequiredMark />
-              </span>
-              <textarea
-                rows={5}
-                value={feedback}
-                onChange={(event) => setFeedback(event.target.value)}
-                className={fieldClass}
-                placeholder="What went well and what to coach next"
-              />
-              {fieldError.feedback ? <span className="text-xs text-red-600">{fieldError.feedback}</span> : null}
-            </label>
+            </section>
           </>
         ) : (
-          <p className="rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">
-            Choose Call or Chat to continue.
-          </p>
+          <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 px-4 py-10 text-center">
+            <p className="text-sm font-medium text-slate-700">Choose Call or Chat to continue</p>
+            <p className="mt-1 text-xs text-slate-500">Evidence and scoring fields appear after you pick a type.</p>
+          </div>
         )}
 
         {error ? <p className="text-sm text-red-600">{error}</p> : null}
         {progress != null ? (
-          <div className="h-2 overflow-hidden rounded-full bg-slate-100">
-            <div className="h-full bg-violet-600 transition-all" style={{ width: `${progress}%` }} />
+          <div>
+            <div className="mb-1 flex items-center justify-between text-xs text-slate-500">
+              <span>Uploading</span>
+              <span className="tabular-nums">{progress}%</span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+              <div className="h-full rounded-full bg-violet-600 transition-all" style={{ width: `${progress}%` }} />
+            </div>
           </div>
         ) : null}
       </div>

@@ -9,6 +9,7 @@ type FileDropZoneProps = {
   hint: string;
   label?: string;
   multiple?: boolean;
+  compact?: boolean;
   disabled?: boolean;
   progress?: number | null;
   error?: string | null;
@@ -24,6 +25,7 @@ export function FileDropZone({
   hint,
   label = "Drop a file here",
   multiple,
+  compact = false,
   disabled,
   progress,
   error,
@@ -46,9 +48,11 @@ export function FileDropZone({
   return (
     <div>
       <div
-        className={`flex min-h-32 flex-col items-center justify-center rounded-2xl border border-dashed px-4 py-6 text-center text-sm transition ${
-          dragOver ? "border-violet-400 bg-violet-50" : "border-slate-300 bg-slate-50"
-        } ${disabled ? "opacity-60" : ""}`}
+        className={`rounded-xl border border-dashed text-sm transition ${
+          compact
+            ? "flex items-center gap-3 px-3 py-2.5"
+            : "flex min-h-32 flex-col items-center justify-center px-4 py-6 text-center"
+        } ${dragOver ? "border-violet-400 bg-violet-50" : "border-slate-300 bg-slate-50"} ${disabled ? "opacity-60" : ""}`}
         onDragOver={(event) => {
           event.preventDefault();
           if (!disabled) {
@@ -64,9 +68,11 @@ export function FileDropZone({
           }
         }}
       >
-        <UploadCloud className="h-6 w-6 text-slate-400" aria-hidden />
-        <span className="mt-2 font-medium text-slate-900">{label}</span>
-        <span className="mt-1 text-xs text-slate-500">{hint}</span>
+        <UploadCloud className={`shrink-0 text-slate-400 ${compact ? "h-4 w-4" : "h-6 w-6"}`} aria-hidden />
+        <div className={compact ? "min-w-0 flex-1" : ""}>
+          <span className={`block font-medium text-slate-900 ${compact ? "text-sm" : "mt-2"}`}>{label}</span>
+          <span className={`block text-xs text-slate-500 ${compact ? "truncate" : "mt-1"}`}>{hint}</span>
+        </div>
         <input
           ref={inputRef}
           type="file"
@@ -81,11 +87,13 @@ export function FileDropZone({
         />
         <button
           type="button"
-          className="mt-3 inline-flex items-center justify-center rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+          className={`inline-flex shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50 ${
+            compact ? "px-2.5 py-1.5" : "mt-3 px-3 py-2"
+          }`}
           disabled={disabled || uploading}
           onClick={() => inputRef.current?.click()}
         >
-          Choose file
+          {compact ? "Browse" : "Choose file"}
         </button>
       </div>
 

@@ -139,7 +139,7 @@ export function AdminSwotDrawer({
             </div>
           </section>
 
-          <SwotReadGrid value={version} notesLabel="Notes for the next trainer" emptyLabel="This version has no SWOT points." />
+          <SwotReadGrid value={version} notesLabel="Notes" emptyLabel="This version has no SWOT points." />
 
           <section className="rounded-2xl bg-white p-3 ring-1 ring-slate-200/80">
             <p className="flex items-center gap-1.5 px-1 pb-2 text-xs font-semibold tracking-wide text-slate-500 uppercase">

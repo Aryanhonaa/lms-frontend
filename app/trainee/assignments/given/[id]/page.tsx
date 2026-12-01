@@ -101,8 +101,13 @@ export default function TraineeGivenAssignmentPage() {
             <section className="space-y-3 rounded-2xl bg-white p-5 ring-1 ring-slate-950/5">
               {type === "TEXT" || type === "ANY" ? (
                 <label className="block text-sm font-medium text-slate-800">
-                  Response
-                  <textarea className={`${fieldClass} mt-1 min-h-32`} value={text} onChange={(event) => setText(event.target.value)} />
+                  Answer
+                  <textarea
+                    className={`${fieldClass} mt-1 min-h-32`}
+                    placeholder="Write your answer here…"
+                    value={text}
+                    onChange={(event) => setText(event.target.value)}
+                  />
                 </label>
               ) : null}
               {type === "LINK" || type === "ANY" ? (

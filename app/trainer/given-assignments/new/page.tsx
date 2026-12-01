@@ -2,7 +2,11 @@
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { FileText, Link2, Paperclip, Plus, Trash2, Users } from "lucide-react";
 import { TrainerShell } from "@/components/trainer-shell";
+import { UserAvatar } from "@/components/user-avatar";
+import { RequiredMark } from "@/components/ui/required-mark";
+import { ScopeSelect } from "@/components/ui/scope-select";
 import { createGivenAssignment, listGivenRoster } from "@/lib/api/given-assignments";
 import { listProgramBatches, type ProgramBatch } from "@/lib/api/batches";
 import { listTrainerPrograms } from "@/lib/api/programs";
@@ -11,6 +15,21 @@ import { fieldClass, primaryButtonClass, secondaryButtonClass } from "@/lib/ui/f
 import { useAuth } from "@/providers/auth-provider";
 import type { GivenSubmissionType } from "@/types/given-assignment";
 import type { ProgramSummary } from "@/types/program";
+
+const labelClass = "text-xs font-semibold tracking-wide text-slate-500 uppercase";
+const sectionClass = "rounded-2xl border border-slate-100 bg-slate-50/60 p-4";
+
+const SUBMISSION_TYPES: Array<{
+  id: GivenSubmissionType;
+  title: string;
+  hint: string;
+  icon: typeof FileText;
+}> = [
+  { id: "TEXT", title: "Text", hint: "Written response", icon: FileText },
+  { id: "FILE", title: "File link", hint: "Upload / link a file", icon: Paperclip },
+  { id: "LINK", title: "Link", hint: "URL submission", icon: Link2 },
+  { id: "ANY", title: "Any", hint: "Text, file, or link", icon: Plus },
+];
 
 function NewGivenAssignmentForm() {
   const { user } = useAuth();
@@ -28,8 +47,12 @@ function NewGivenAssignmentForm() {
   const [submissionType, setSubmissionType] = useState<GivenSubmissionType>("TEXT");
   const [allowLate, setAllowLate] = useState(true);
   const [includeFuture, setIncludeFuture] = useState(true);
-  const [targetType, setTargetType] = useState<"BATCH" | "TRAINEES">(searchParams.get("traineeId") ? "TRAINEES" : "BATCH");
-  const [selected, setSelected] = useState<string[]>(searchParams.get("traineeId") ? [searchParams.get("traineeId") as string] : []);
+  const [targetType, setTargetType] = useState<"BATCH" | "TRAINEES">(
+    searchParams.get("traineeId") ? "TRAINEES" : "BATCH",
+  );
+  const [selected, setSelected] = useState<string[]>(
+    searchParams.get("traineeId") ? [searchParams.get("traineeId") as string] : [],
+  );
   const [query, setQuery] = useState("");
   const [attachmentLabel, setAttachmentLabel] = useState("");
   const [attachmentUrl, setAttachmentUrl] = useState("");
@@ -68,6 +91,31 @@ function NewGivenAssignmentForm() {
   const batch = batches.find((item) => item.id === batchId);
   const courseIds = batch?.courses?.map((course) => course.id) ?? (batch ? [batch.programId] : []);
   const courseOptions = programs.filter((program) => courseIds.includes(program.id));
+  const batchSelectOptions = useMemo(
+    () =>
+      batches.map((item) => {
+        const linked = item.courses?.length ? item.courses.length : item.programId ? 1 : 0;
+        return {
+          id: item.id,
+          title: item.name,
+          subtitle: `${linked} course${linked === 1 ? "" : "s"}${item.code ? ` · ${item.code}` : ""}`,
+          meta: item.startDate ? `Starts ${item.startDate}` : undefined,
+        };
+      }),
+    [batches],
+  );
+  const courseSelectOptions = useMemo(
+    () => [
+      { id: "", title: "None", subtitle: "Not linked to a course" },
+      ...courseOptions.map((program) => ({
+        id: program.id,
+        title: program.title,
+        subtitle: program.category || undefined,
+        meta: program.durationWeeks ? `${program.durationWeeks} weeks` : undefined,
+      })),
+    ],
+    [courseOptions],
+  );
   const visibleTrainees = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!needle) return trainees;
@@ -91,7 +139,11 @@ function NewGivenAssignmentForm() {
         submissionType,
         attachments,
         status,
-        target: { type: targetType, traineeIds: targetType === "TRAINEES" ? selected : undefined, includeFuture },
+        target: {
+          type: targetType,
+          traineeIds: targetType === "TRAINEES" ? selected : undefined,
+          includeFuture,
+        },
       });
       router.push(`/trainer/given-assignments/${payload.assignment.id}`);
     } catch (err: unknown) {
@@ -105,109 +157,304 @@ function NewGivenAssignmentForm() {
   return (
     <TrainerShell title="New assignment" user={user}>
       <form
-        className="mx-auto max-w-3xl space-y-4 rounded-2xl bg-white p-5 ring-1 ring-slate-950/5"
+        className="mx-auto max-w-3xl space-y-4"
         onSubmit={(event) => {
           event.preventDefault();
           void save("PUBLISHED");
         }}
       >
-        <label className="block text-sm font-medium text-slate-800">
-          Title
-          <input className={`${fieldClass} mt-1`} value={title} onChange={(event) => setTitle(event.target.value)} required />
-        </label>
-        <label className="block text-sm font-medium text-slate-800">
-          Instructions
-          <textarea className={`${fieldClass} mt-1 min-h-32`} value={instructions} onChange={(event) => setInstructions(event.target.value)} placeholder="Markdown is fine." />
-        </label>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block text-sm font-medium text-slate-800">
-            Batch
-            <select className={`${fieldClass} mt-1`} value={batchId} onChange={(event) => setBatchId(event.target.value)} required>
-              {batches.map((item) => (
-                <option key={item.id} value={item.id}>{item.name}</option>
-              ))}
-            </select>
-          </label>
-          <label className="block text-sm font-medium text-slate-800">
-            Linked course (optional)
-            <select className={`${fieldClass} mt-1`} value={programId} onChange={(event) => setProgramId(event.target.value)}>
-              <option value="">None</option>
-              {courseOptions.map((program) => (
-                <option key={program.id} value={program.id}>{program.title}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium text-slate-800">Assign to</legend>
-          <label className="flex items-center gap-2 text-sm text-slate-700">
-            <input type="radio" checked={targetType === "BATCH"} onChange={() => setTargetType("BATCH")} />
-            Whole batch
-          </label>
-          <label className="flex items-center gap-2 text-sm text-slate-700">
-            <input type="radio" checked={targetType === "TRAINEES"} onChange={() => setTargetType("TRAINEES")} />
-            Selected trainees
-          </label>
+        <header className="rounded-2xl bg-white p-5 ring-1 ring-slate-950/5">
+          <p className="text-xs font-semibold tracking-[0.16em] text-violet-600 uppercase">Assignments</p>
+          <h1 className="mt-1 text-xl font-semibold text-slate-900">New assignment</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Give batch-only work with clear instructions, due date, and submission rules.
+          </p>
+        </header>
+
+        <section className={`${sectionClass} bg-white ring-1 ring-slate-950/5`}>
+          <p className={labelClass}>
+            Basics
+            <RequiredMark />
+          </p>
+          <div className="mt-3 space-y-3">
+            <label className="grid gap-1.5">
+              <span className="text-sm font-medium text-slate-800">
+                Title
+                <RequiredMark />
+              </span>
+              <input
+                className={fieldClass}
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                placeholder="e.g. Week 2 coaching reflection"
+                required
+              />
+            </label>
+            <label className="grid gap-1.5">
+              <span className="text-sm font-medium text-slate-800">Instructions</span>
+              <textarea
+                className={`${fieldClass} min-h-32 resize-y`}
+                value={instructions}
+                onChange={(event) => setInstructions(event.target.value)}
+                placeholder="What went well expectations, format, and what to coach next. Markdown is fine."
+              />
+            </label>
+          </div>
+        </section>
+
+        <section className={`${sectionClass} bg-white ring-1 ring-slate-950/5`}>
+          <p className={labelClass}>Scope</p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <ScopeSelect
+              label={
+                <>
+                  Batch
+                  <RequiredMark />
+                </>
+              }
+              placeholder={batches.length ? "Choose batch" : "No batches available"}
+              value={batchId}
+              options={batchSelectOptions}
+              disabled={!batches.length}
+              searchPlaceholder="Search batches…"
+              emptyLabel={batches.length ? "No batches match" : "No batches available"}
+              onChange={(nextId) => {
+                setBatchId(nextId);
+                setSelected([]);
+                setProgramId("");
+              }}
+            />
+            <ScopeSelect
+              label="Linked course"
+              placeholder={batchId ? "Optional course" : "Choose a batch first"}
+              value={programId}
+              options={courseSelectOptions}
+              disabled={!batchId}
+              searchPlaceholder="Search courses…"
+              emptyLabel="No courses match"
+              onChange={setProgramId}
+            />
+          </div>
+        </section>
+
+        <section className={`${sectionClass} bg-white ring-1 ring-slate-950/5`}>
+          <p className={labelClass}>Assign to</p>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {(
+              [
+                {
+                  id: "BATCH" as const,
+                  title: "Whole batch",
+                  hint: "Everyone enrolled",
+                },
+                {
+                  id: "TRAINEES" as const,
+                  title: "Selected trainees",
+                  hint: "Pick specific people",
+                },
+              ] as const
+            ).map((option) => {
+              const active = targetType === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  onClick={() => setTargetType(option.id)}
+                  className={`flex items-start gap-3 rounded-xl border px-3.5 py-3 text-left transition ${
+                    active
+                      ? "border-violet-300 bg-violet-50/70 text-violet-950 shadow-sm ring-1 ring-violet-200"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  <span
+                    className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+                      active ? "bg-violet-100 text-violet-700" : "bg-slate-100 text-slate-500"
+                    }`}
+                  >
+                    <Users className="h-4 w-4" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold">{option.title}</span>
+                    <span className={`mt-0.5 block text-xs ${active ? "text-violet-700/80" : "text-slate-500"}`}>
+                      {option.hint}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
           {targetType === "BATCH" ? (
-            <label className="flex items-center gap-2 text-sm text-slate-600">
-              <input type="checkbox" checked={includeFuture} onChange={(event) => setIncludeFuture(event.target.checked)} />
+            <label className="mt-3 flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                className="rounded border-slate-300 text-violet-600 focus:ring-violet-500"
+                checked={includeFuture}
+                onChange={(event) => setIncludeFuture(event.target.checked)}
+              />
               Include trainees who join this batch later
             </label>
           ) : (
-            <div className="rounded-xl bg-slate-50 p-3">
-              <input className={fieldClass} value={query} placeholder="Search name or email" onChange={(event) => setQuery(event.target.value)} />
-              <ul className="mt-2 max-h-48 space-y-1 overflow-auto">
-                {visibleTrainees.map((trainee) => (
-                  <li key={trainee.id}>
-                    <label className="flex items-center gap-2 text-sm text-slate-800">
-                      <input
-                        type="checkbox"
-                        checked={selected.includes(trainee.id)}
-                        onChange={() => setSelected((current) => current.includes(trainee.id) ? current.filter((id) => id !== trainee.id) : [...current, trainee.id])}
-                      />
-                      <span>{trainee.name}</span>
-                      <span className="text-slate-500">{trainee.email}</span>
-                    </label>
-                  </li>
-                ))}
+            <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3">
+              <input
+                className={fieldClass}
+                value={query}
+                placeholder="Search name or email"
+                onChange={(event) => setQuery(event.target.value)}
+              />
+              <div className="mt-2 flex items-center justify-between text-xs text-slate-500">
+                <span>
+                  {selected.length} selected
+                  {trainees.length ? ` · ${trainees.length} in batch` : ""}
+                </span>
+                {selected.length ? (
+                  <button
+                    type="button"
+                    className="font-medium text-violet-700 hover:text-violet-800"
+                    onClick={() => setSelected([])}
+                  >
+                    Clear
+                  </button>
+                ) : null}
+              </div>
+              <ul className="mt-2 max-h-52 space-y-1 overflow-auto">
+                {visibleTrainees.length === 0 ? (
+                  <li className="px-2 py-6 text-center text-sm text-slate-500">No trainees match.</li>
+                ) : (
+                  visibleTrainees.map((trainee) => {
+                    const checked = selected.includes(trainee.id);
+                    return (
+                      <li key={trainee.id}>
+                        <label
+                          className={`flex cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2 transition ${
+                            checked ? "bg-violet-50 ring-1 ring-violet-200" : "hover:bg-slate-50"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            className="rounded border-slate-300 text-violet-600 focus:ring-violet-500"
+                            checked={checked}
+                            onChange={() =>
+                              setSelected((current) =>
+                                current.includes(trainee.id)
+                                  ? current.filter((id) => id !== trainee.id)
+                                  : [...current, trainee.id],
+                              )
+                            }
+                          />
+                          <UserAvatar name={trainee.name} size="sm" />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium text-slate-900">
+                              {trainee.name}
+                            </span>
+                            <span className="block truncate text-xs text-slate-500">{trainee.email}</span>
+                          </span>
+                        </label>
+                      </li>
+                    );
+                  })
+                )}
               </ul>
             </div>
           )}
-        </fieldset>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <label className="block text-sm font-medium text-slate-800">
-            Due (your local time)
-            <input className={`${fieldClass} mt-1`} type="datetime-local" value={dueLocal} onChange={(event) => setDueLocal(event.target.value)} />
+        </section>
+
+        <section className={`${sectionClass} bg-white ring-1 ring-slate-950/5`}>
+          <p className={labelClass}>Submission type</p>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {SUBMISSION_TYPES.map((type) => {
+              const active = submissionType === type.id;
+              const Icon = type.icon;
+              return (
+                <button
+                  key={type.id}
+                  type="button"
+                  onClick={() => setSubmissionType(type.id)}
+                  className={`flex flex-col items-start gap-2 rounded-xl border px-3 py-3 text-left transition ${
+                    active
+                      ? "border-violet-300 bg-violet-50/70 text-violet-950 shadow-sm ring-1 ring-violet-200"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  <span
+                    className={`flex h-8 w-8 items-center justify-center rounded-lg ${
+                      active ? "bg-violet-100 text-violet-700" : "bg-slate-100 text-slate-500"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <span>
+                    <span className="block text-sm font-semibold">{type.title}</span>
+                    <span className={`mt-0.5 block text-[11px] ${active ? "text-violet-700/80" : "text-slate-500"}`}>
+                      {type.hint}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className={`${sectionClass} bg-white ring-1 ring-slate-950/5`}>
+          <p className={labelClass}>Schedule & scoring</p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <label className="grid gap-1.5">
+              <span className="text-sm font-medium text-slate-800">Due date</span>
+              <input
+                className={fieldClass}
+                type="datetime-local"
+                value={dueLocal}
+                onChange={(event) => setDueLocal(event.target.value)}
+              />
+              <span className="text-xs text-slate-500">Uses your local timezone</span>
+            </label>
+            <label className="grid gap-1.5">
+              <span className="text-sm font-medium text-slate-800">Max marks</span>
+              <input
+                className={fieldClass}
+                inputMode="numeric"
+                value={maxMarks}
+                onChange={(event) => setMaxMarks(event.target.value)}
+                placeholder="e.g. 100"
+              />
+            </label>
+          </div>
+          <label className="mt-3 flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              className="rounded border-slate-300 text-violet-600 focus:ring-violet-500"
+              checked={allowLate}
+              onChange={(event) => setAllowLate(event.target.checked)}
+            />
+            Allow late submissions
           </label>
-          <label className="block text-sm font-medium text-slate-800">
-            Max marks
-            <input className={`${fieldClass} mt-1`} inputMode="numeric" value={maxMarks} onChange={(event) => setMaxMarks(event.target.value)} />
-          </label>
-          <label className="block text-sm font-medium text-slate-800">
-            Submission type
-            <select className={`${fieldClass} mt-1`} value={submissionType} onChange={(event) => setSubmissionType(event.target.value as GivenSubmissionType)}>
-              <option value="TEXT">Text</option>
-              <option value="ANY">Any</option>
-              <option value="FILE">File link</option>
-              <option value="LINK">Link</option>
-            </select>
-          </label>
-        </div>
-        <label className="flex items-center gap-2 text-sm text-slate-700">
-          <input type="checkbox" checked={allowLate} onChange={(event) => setAllowLate(event.target.checked)} />
-          Allow late submissions
-        </label>
-        <div className="rounded-xl bg-slate-50 p-3">
-          <p className="text-sm font-medium text-slate-800">Reference links</p>
-          <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-            <input className={fieldClass} placeholder="Label" value={attachmentLabel} onChange={(event) => setAttachmentLabel(event.target.value)} />
-            <input className={fieldClass} placeholder="https://" value={attachmentUrl} onChange={(event) => setAttachmentUrl(event.target.value)} />
+        </section>
+
+        <section className={`${sectionClass} bg-white ring-1 ring-slate-950/5`}>
+          <p className={labelClass}>Reference links</p>
+          <p className="mt-1 text-xs text-slate-500">Optional resources trainees can open while working.</p>
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+            <input
+              className={fieldClass}
+              placeholder="Label"
+              value={attachmentLabel}
+              onChange={(event) => setAttachmentLabel(event.target.value)}
+            />
+            <input
+              className={`${fieldClass} sm:flex-1`}
+              placeholder="https://"
+              value={attachmentUrl}
+              onChange={(event) => setAttachmentUrl(event.target.value)}
+            />
             <button
               type="button"
               className={secondaryButtonClass}
               onClick={() => {
                 if (!attachmentLabel.trim() || !attachmentUrl.trim()) return;
-                setAttachments((current) => [...current, { label: attachmentLabel.trim(), url: attachmentUrl.trim() }]);
+                setAttachments((current) => [
+                  ...current,
+                  { label: attachmentLabel.trim(), url: attachmentUrl.trim() },
+                ]);
                 setAttachmentLabel("");
                 setAttachmentUrl("");
               }}
@@ -215,16 +462,50 @@ function NewGivenAssignmentForm() {
               Add
             </button>
           </div>
-          <ul className="mt-2 text-sm text-slate-600">
-            {attachments.map((item) => (
-              <li key={item.url}>{item.label}</li>
-            ))}
-          </ul>
-        </div>
+          {attachments.length > 0 ? (
+            <ul className="mt-3 space-y-1.5">
+              {attachments.map((item, index) => (
+                <li
+                  key={`${item.url}-${index}`}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium text-slate-800">{item.label}</span>
+                    <span className="block truncate text-xs text-slate-500">{item.url}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="rounded-lg p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+                    aria-label={`Remove ${item.label}`}
+                    onClick={() => setAttachments((current) => current.filter((_, i) => i !== index))}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={secondaryButtonClass} disabled={busy} onClick={() => void save("DRAFT")}>Save draft</button>
-          <button type="submit" className={primaryButtonClass} disabled={busy}>{busy ? "Saving…" : "Publish"}</button>
+
+        <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-[0_10px_30px_rgba(15,23,42,0.08)] backdrop-blur">
+          <p className="text-xs text-slate-500">
+            {batch?.name ? `Publishing to ${batch.name}` : "Choose a batch to continue"}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              disabled={busy}
+              onClick={() => void save("DRAFT")}
+            >
+              Save draft
+            </button>
+            <button type="submit" className={primaryButtonClass} disabled={busy}>
+              {busy ? "Saving…" : "Publish"}
+            </button>
+          </div>
         </div>
       </form>
     </TrainerShell>

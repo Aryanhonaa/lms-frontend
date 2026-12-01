@@ -10,6 +10,7 @@ import { AuditHistoryPanel } from "@/features/audits/audit-history-panel";
 import { TrainerShell } from "@/components/trainer-shell";
 import { ErrorState, LoadingState } from "@/components/ui/empty-state";
 import { ProgressBar } from "@/components/ui/progress-bar";
+import { ScopeSelect } from "@/components/ui/scope-select";
 import { UserAvatar } from "@/components/user-avatar";
 import { getTraineeAudits } from "@/lib/api/audits";
 import { getEnrollmentProgress } from "@/lib/api/enrollments";
@@ -171,44 +172,30 @@ function TraineeDetail() {
               </div>
             </div>
             <div className="border-t border-violet-100/80 bg-white/70 px-5 py-4">
-              <p className="text-xs font-medium tracking-wide text-violet-700 uppercase">Batch</p>
-              {batchList.length === 1 ? (
-                <div className="mt-2 flex items-end justify-between gap-3">
-                  <p className="text-xl font-semibold tracking-tight text-slate-900">{active.name}</p>
-                  <p className="text-sm text-slate-500">
-                    {active.courses.length} {active.courses.length === 1 ? "course" : "courses"}
-                  </p>
-                </div>
-              ) : (
-                <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                  {batchList.map((family) => {
-                    const selected = family.id === active.id;
+              <div className="max-w-md">
+                <ScopeSelect
+                  label="Batch"
+                  placeholder="Choose batch"
+                  value={active.swotBatchId}
+                  options={batchList.map((family) => {
                     const sharedName = batchList.filter((row) => row.name === family.name).length > 1;
-                    return (
-                      <button
-                        key={family.id}
-                        type="button"
-                        onClick={() => setBatchId(family.swotBatchId)}
-                        className={`rounded-xl px-4 py-3 text-left ring-1 ${
-                          selected
-                            ? "bg-white ring-violet-400"
-                            : "bg-white/60 ring-violet-100 hover:bg-white"
-                        }`}
-                      >
-                        <p className={`font-semibold ${selected ? "text-violet-900" : "text-slate-900"}`}>
-                          {family.name}
-                          {sharedName
-                            ? ` · ${family.courses.length === 1 ? family.courses[0]?.programTitle : `${family.courses.length} courses`}`
-                            : ""}
-                        </p>
-                        <p className="mt-0.5 text-sm text-slate-500">
-                          {family.courses.length} {family.courses.length === 1 ? "course" : "courses"}
-                        </p>
-                      </button>
-                    );
+                    return {
+                      id: family.swotBatchId,
+                      title: family.name,
+                      subtitle: `${family.courses.length} course${family.courses.length === 1 ? "" : "s"}`,
+                      meta: sharedName
+                        ? family.courses.length === 1
+                          ? family.courses[0]?.programTitle
+                          : undefined
+                        : undefined,
+                    };
                   })}
-                </div>
-              )}
+                  disabled={batchList.length <= 1}
+                  searchPlaceholder="Search batches…"
+                  emptyLabel="No batches match"
+                  onChange={setBatchId}
+                />
+              </div>
             </div>
           </section>
 

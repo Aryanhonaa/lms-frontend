@@ -67,7 +67,6 @@ const TRAINEE_NAV: NavSection[] = [
     items: [
       { href: "/trainee/assessments", label: "Quizzes", hint: "Practice & exams", icon: ClipboardCheck },
       { href: "/trainee/assignments", label: "Assignments", hint: "Tasks to submit", icon: ListChecks },
-      { href: "/trainee/swot", label: "SWOT", hint: "What your trainer shared", icon: ClipboardCheck },
       { href: "/trainee/calendar", label: "Calendar", hint: "Sessions & deadlines", icon: CalendarDays },
     ],
   },

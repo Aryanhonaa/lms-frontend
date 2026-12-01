@@ -550,7 +550,7 @@ function TraineeWorkspace({
                     })}
                   </div>
                 ) : null}
-                <SwotReadGrid value={swotVersion} notesLabel="Notes for the next trainer" />
+                <SwotReadGrid value={swotVersion} notesLabel="Notes" />
               </>
             ) : (
               <EmptyState title="No SWOT for this batch" description="A trainer can add one from the batch tracker." />

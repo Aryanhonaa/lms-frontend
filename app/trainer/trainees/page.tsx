@@ -1,17 +1,20 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CopyTableButton } from "@/components/copy-table-button";
 import { SwotDrawer } from "@/components/swot/swot-drawer";
-import { CourseOutcomeBadge } from "@/components/course-outcome";
 import { TrainerShell } from "@/components/trainer-shell";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/empty-state";
-import { listTrainerTrainees, type TrainerProgramOption, type TrainerTraineeRow, type TraineeRosterCounts } from "@/lib/api/enrollments";
+import { ScopeSelect } from "@/components/ui/scope-select";
+import {
+  listTrainerTrainees,
+  type TrainerBatchOption,
+  type TrainerTraineeRow,
+  type TraineeRosterCounts,
+} from "@/lib/api/enrollments";
 import { ApiClientError } from "@/lib/api/client";
 import { courseOutcomeLabel } from "@/lib/learning/course-outcome";
-import { fieldClass } from "@/lib/ui/form-classes";
 import { useAuth } from "@/providers/auth-provider";
 
 export default function TrainerTraineesPage() {
@@ -19,15 +22,16 @@ export default function TrainerTraineesPage() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const programFilter = searchParams.get("programId") ?? "";
+  const swotTrainee = searchParams.get("swot");
+  const swotBatch = searchParams.get("batchId");
+  // SWOT links also pass batchId; only treat it as a filter when SWOT is not open.
+  const batchFilter = swotTrainee ? "" : (searchParams.get("batchId") ?? "");
 
-  const [programs, setPrograms] = useState<TrainerProgramOption[]>([]);
+  const [batches, setBatches] = useState<TrainerBatchOption[]>([]);
   const [trainees, setTrainees] = useState<TrainerTraineeRow[] | null>(null);
   const [counts, setCounts] = useState<TraineeRosterCounts | null>(null);
   const [error, setError] = useState<string | null>(null);
   const tableRef = useRef<HTMLTableElement>(null);
-  const swotTrainee = searchParams.get("swot");
-  const swotBatch = searchParams.get("batchId");
   const [drawer, setDrawer] = useState<{ traineeId: string; name: string; batchId: string | null } | null>(null);
 
   useEffect(() => {
@@ -40,12 +44,20 @@ export default function TrainerTraineesPage() {
   useEffect(() => {
     let cancelled = false;
     setTrainees(null);
-    listTrainerTrainees(programFilter || undefined)
+    listTrainerTrainees(batchFilter || undefined)
       .then((payload) => {
         if (cancelled) {
           return;
         }
-        setPrograms(payload.programs);
+        const nextBatches = payload.batches ?? [];
+        setBatches(nextBatches);
+        // Default to one batch so the roster is never "all batches" on first load.
+        if (!batchFilter && !swotTrainee && nextBatches[0]) {
+          const next = new URLSearchParams();
+          next.set("batchId", nextBatches[0].id);
+          router.replace(`${pathname}?${next.toString()}`);
+          return;
+        }
         setTrainees(payload.trainees);
         setCounts(payload.counts);
         setError(null);
@@ -58,34 +70,55 @@ export default function TrainerTraineesPage() {
     return () => {
       cancelled = true;
     };
-  }, [programFilter]);
-
-  const visiblePrograms = useMemo(
-    () => [...new Map(programs.map((program) => [program.id, program])).values()],
-    [programs],
-  );
+  }, [batchFilter, pathname, router, swotTrainee]);
 
   const people = useMemo(() => {
-    const grouped = new Map<string, { trainee: TrainerTraineeRow["trainee"]; rows: TrainerTraineeRow[] }>();
+    const grouped = new Map<
+      string,
+      {
+        trainee: TrainerTraineeRow["trainee"];
+        rows: TrainerTraineeRow[];
+        batchNames: string[];
+      }
+    >();
     for (const row of trainees ?? []) {
+      const batchName = row.batchFamily?.name ?? row.batch?.name ?? "No batch";
       const current = grouped.get(row.trainee.id);
       if (current) {
         current.rows.push(row);
+        if (!current.batchNames.includes(batchName)) {
+          current.batchNames.push(batchName);
+        }
       } else {
-        grouped.set(row.trainee.id, { trainee: row.trainee, rows: [row] });
+        grouped.set(row.trainee.id, {
+          trainee: row.trainee,
+          rows: [row],
+          batchNames: [batchName],
+        });
       }
     }
     return [...grouped.values()];
   }, [trainees]);
 
-  function onProgramChange(nextProgramId: string) {
+  function onBatchChange(nextBatchId: string) {
     const next = new URLSearchParams();
-    if (nextProgramId) {
-      next.set("programId", nextProgramId);
+    if (nextBatchId) {
+      next.set("batchId", nextBatchId);
     }
     const query = next.toString();
     router.replace(query ? `${pathname}?${query}` : pathname);
   }
+
+  const batchOptions = useMemo(
+    () =>
+      batches.map((batch) => ({
+        id: batch.id,
+        title: batch.name,
+        subtitle: batch.code ? `Code ${batch.code}` : undefined,
+        meta: batch.programTitle || undefined,
+      })),
+    [batches],
+  );
 
   if (!user) {
     return null;
@@ -93,27 +126,26 @@ export default function TrainerTraineesPage() {
 
   return (
     <TrainerShell title="Trainees" user={user}>
-      <p className="mb-4 text-sm text-slate-500">Trainees enrolled in your programs.</p>
-
-      <div className="mb-6 max-w-sm">
-        <label className="block text-xs font-medium tracking-wide text-slate-500 uppercase" htmlFor="trainer-trainee-program">
-          Program
-          <select
-            id="trainer-trainee-program"
-            className={`${fieldClass} mt-1 font-normal normal-case`}
-            value={programFilter}
-            disabled={visiblePrograms.length === 0}
-            onChange={(event) => onProgramChange(event.target.value)}
-          >
-            <option value="">All programs</option>
-            {visiblePrograms.map((program) => (
-              <option key={program.id} value={program.id}>
-                {program.title}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      <section className="mb-6 rounded-2xl bg-white p-5 ring-1 ring-slate-950/5">
+        <p className="text-xs font-semibold tracking-[0.16em] text-violet-600 uppercase">Roster</p>
+        <h1 className="mt-1 text-xl font-semibold text-slate-900">Trainees</h1>
+        <p className="mt-1 text-sm text-slate-500">
+          People enrolled in batches you created or are assigned to.
+        </p>
+        <div className="mt-5 max-w-md">
+          <ScopeSelect
+            label="Batch"
+            placeholder={batches.length ? "Choose batch" : "No batches available"}
+            value={batchFilter || batches[0]?.id || ""}
+            options={batchOptions}
+            disabled={batches.length === 0}
+            loading={trainees === null && !error && batches.length === 0}
+            searchPlaceholder="Search batches…"
+            emptyLabel={batches.length ? "No batches match" : "No batches available"}
+            onChange={onBatchChange}
+          />
+        </div>
+      </section>
 
       {error ? <ErrorState message={error} /> : null}
 
@@ -132,9 +164,9 @@ export default function TrainerTraineesPage() {
         <EmptyState
           title="No trainees found"
           description={
-            programFilter
-              ? "No trainees are enrolled in this program yet."
-              : "Enroll trainees into a program batch to see them here."
+            batchFilter
+              ? "No trainees are enrolled in this batch yet."
+              : "Enroll trainees into one of your batches to see them here."
           }
         />
       ) : null}
@@ -142,51 +174,78 @@ export default function TrainerTraineesPage() {
       {people.length > 0 ? (
         <div className="overflow-x-auto rounded-2xl bg-white ring-1 ring-slate-950/5">
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2">
-            <p className="text-sm text-slate-500">{people.length} {people.length === 1 ? "trainee" : "trainees"}</p>
+            <p className="text-sm text-slate-500">
+              {people.length} {people.length === 1 ? "trainee" : "trainees"}
+            </p>
             <CopyTableButton tableRef={tableRef} />
           </div>
           <table ref={tableRef} className="min-w-full text-left text-sm">
             <thead className="border-b border-slate-100 text-xs font-medium tracking-wide text-slate-500 uppercase">
               <tr>
                 <th className="px-5 py-3 font-medium">Trainee</th>
+                <th className="px-5 py-3 font-medium">Batch</th>
                 <th className="px-5 py-3 font-medium">Courses</th>
                 <th className="px-5 py-3 font-medium">Progress</th>
-                <th className="px-5 py-3 font-medium"><span className="sr-only">SWOT</span></th>
+                <th className="px-5 py-3 font-medium">
+                  <span className="sr-only">SWOT</span>
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {people.map((person) => {
-                const average = Math.round(person.rows.reduce((sum, row) => sum + row.progress, 0) / person.rows.length);
+                const average = Math.round(
+                  person.rows.reduce((sum, row) => sum + row.progress, 0) / person.rows.length,
+                );
+                const batchLabel = person.batchNames.join(", ");
                 const courseCopy = person.rows
-                  .map((row) => `${row.program.title} · ${row.batch?.name ?? "No batch"} · ${Math.round(row.progress)}% · ${courseOutcomeLabel(row.courseOutcome, row.progress)}`)
+                  .map(
+                    (row) =>
+                      `${row.program.title} · ${row.batch?.name ?? "No batch"} · ${Math.round(row.progress)}% · ${courseOutcomeLabel(row.courseOutcome, row.progress)}`,
+                  )
                   .join("; ");
-                const onlyBatch = person.rows.length === 1 ? person.rows[0]?.batch?.id : "";
+                const onlyBatch =
+                  person.rows.length === 1
+                    ? person.rows[0]?.batchFamily?.id ?? person.rows[0]?.batch?.id
+                    : "";
+                const detailHref = `/trainer/trainees/${person.trainee.id}${onlyBatch ? `?batchId=${onlyBatch}` : ""}`;
                 return (
-                  <tr key={person.trainee.id}>
+                  <tr
+                    key={person.trainee.id}
+                    role="link"
+                    tabIndex={0}
+                    onClick={() => router.push(detailHref)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        router.push(detailHref);
+                      }
+                    }}
+                    className="cursor-pointer hover:bg-slate-50"
+                  >
                     <td className="px-5 py-3" data-copy={`${person.trainee.name} / ${person.trainee.email}`}>
-                      <Link
-                        href={`/trainer/trainees/${person.trainee.id}`}
-                        className="font-medium text-slate-900 hover:text-violet-700"
-                        draggable={false}
-                      >
-                        {person.trainee.name}
-                      </Link>
+                      <p className="font-medium text-slate-900">{person.trainee.name}</p>
                       <p className="text-xs text-slate-500">{person.trainee.email}</p>
+                    </td>
+                    <td className="px-5 py-3 text-slate-700" data-copy={batchLabel}>
+                      {batchLabel}
                     </td>
                     <td className="px-5 py-3 text-slate-700" data-copy={courseCopy}>
                       {person.rows.length} {person.rows.length === 1 ? "course" : "courses"}
                     </td>
-                    <td className="px-5 py-3 text-slate-700" data-copy={`${average}%`}>{average}%</td>
+                    <td className="px-5 py-3 text-slate-700" data-copy={`${average}%`}>
+                      {average}%
+                    </td>
                     <td className="px-5 py-3" data-copy="">
                       <button
                         type="button"
                         aria-label={`SWOT for ${person.trainee.name}`}
                         title="SWOT"
-                        onClick={() =>
+                        onClick={(event) => {
+                          event.stopPropagation();
                           router.push(
                             `/trainer/trainees/${person.trainee.id}?tab=swot${onlyBatch ? `&batchId=${onlyBatch}` : ""}`,
-                          )
-                        }
+                          );
+                        }}
                         className="rounded-lg px-2 py-1 text-xs font-semibold tracking-wide text-violet-700 ring-1 ring-violet-200 hover:bg-violet-50"
                       >
                         SWOT

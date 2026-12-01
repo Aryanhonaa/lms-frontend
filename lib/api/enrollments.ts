@@ -20,8 +20,16 @@ export type TrainerProgramOption = {
   title: string;
 };
 
+export type TrainerBatchOption = {
+  id: string;
+  name: string;
+  code: string | null;
+  programTitle: string;
+};
+
 export type TrainerTraineeRow = ProgramTraineeRow & {
   program: TrainerProgramOption;
+  batchFamily?: { id: string; name: string } | null;
 };
 
 export type ProgramTraineeRow = {
@@ -82,17 +90,19 @@ export async function listProgramTrainees(
   );
 }
 
-export async function listTrainerTrainees(programId?: string): Promise<{
+export async function listTrainerTrainees(batchId?: string): Promise<{
+  batches: TrainerBatchOption[];
   programs: TrainerProgramOption[];
   trainees: TrainerTraineeRow[];
   counts: TraineeRosterCounts;
 }> {
   const params = new URLSearchParams();
-  if (programId) {
-    params.set("programId", programId);
+  if (batchId) {
+    params.set("batchId", batchId);
   }
   const query = params.toString();
   return apiClient<{
+    batches: TrainerBatchOption[];
     programs: TrainerProgramOption[];
     trainees: TrainerTraineeRow[];
     counts: TraineeRosterCounts;

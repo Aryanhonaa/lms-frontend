@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from "react-dom";
 import {
   CalendarClock,
+  Check,
   ChevronRight,
   Download,
   LogOut,
@@ -320,15 +321,15 @@ function RowMenu({ actions, label }: { actions: MenuAction[]; label: string }) {
         }}
         className={`flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left outline-none transition duration-150 ${
           action.danger
-            ? "text-rose-700 hover:bg-rose-50 focus-visible:bg-rose-50"
-            : "text-slate-700 hover:bg-slate-50 focus-visible:bg-slate-50"
+            ? "text-rose-300 hover:bg-rose-500/15 focus-visible:bg-rose-500/15"
+            : "text-slate-100 hover:bg-white/10 focus-visible:bg-white/10"
         }`}
       >
-        <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${action.danger ? "text-rose-500" : "text-slate-400"}`} />
+        <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${action.danger ? "text-rose-300" : "text-slate-300"}`} />
         <span className="min-w-0">
-          <span className="block text-sm font-medium">{action.label}</span>
+          <span className="block text-sm font-semibold">{action.label}</span>
           {action.hint ? (
-            <span className={`block text-xs ${action.danger ? "text-rose-600/70" : "text-slate-500"}`}>{action.hint}</span>
+            <span className={`block text-xs ${action.danger ? "text-rose-200/80" : "text-slate-300"}`}>{action.hint}</span>
           ) : null}
         </span>
       </button>
@@ -344,8 +345,8 @@ function RowMenu({ actions, label }: { actions: MenuAction[]; label: string }) {
         aria-expanded={open}
         aria-label={`Actions for ${label}`}
         onClick={() => setOpen((value) => !value)}
-        className={`rounded-lg p-1.5 transition duration-150 hover:bg-slate-100 hover:text-slate-700 ${
-          open ? "bg-slate-100 text-slate-700" : "text-slate-400"
+        className={`rounded-lg p-1.5 transition duration-150 hover:bg-slate-900 hover:text-white ${
+          open ? "bg-slate-900 text-white" : "bg-slate-200 text-slate-800"
         }`}
       >
         <MoreHorizontal className="h-4 w-4" />
@@ -357,11 +358,11 @@ function RowMenu({ actions, label }: { actions: MenuAction[]; label: string }) {
               role="menu"
               aria-label={`Actions for ${label}`}
               style={{ position: "fixed", top: 0, left: 0, visibility: "hidden" }}
-              className="z-50 w-64 rounded-xl bg-white p-1.5 shadow-xl ring-1 ring-slate-950/10"
+              className="z-50 w-64 rounded-xl bg-slate-950 p-1.5 text-slate-100 shadow-xl ring-1 ring-white/10"
               onClick={(event) => event.stopPropagation()}
             >
               {safe.map(item)}
-              {safe.length > 0 && danger.length > 0 ? <div className="my-1 h-px bg-slate-100" role="separator" /> : null}
+              {safe.length > 0 && danger.length > 0 ? <div className="my-1 h-px bg-white/15" role="separator" /> : null}
               {danger.map(item)}
             </div>,
             document.body,
@@ -994,18 +995,18 @@ export function BatchTrackerDetail({
           <div className="overflow-x-auto">
             <table className="min-w-full text-sm">
               <thead>
-                <tr className="text-left text-xs text-slate-400">
-                  <th scope="col" className="px-5 py-2.5 font-medium">Name</th>
-                  <th scope="col" className="px-3 py-2.5 font-medium">Joined</th>
-                  <th scope="col" className="px-3 py-2.5 font-medium">Status</th>
-                  <th scope="col" className="px-3 py-2.5 font-medium">Progress</th>
-                  <th scope="col" className="px-3 py-2.5 font-medium">Final exam</th>
-                  <th scope="col" className="px-3 py-2.5 font-medium">Team</th>
-                  <th scope="col" className="px-3 py-2.5 font-medium">SWOT</th>
+                <tr className="border-b border-slate-200 bg-slate-100 text-left text-xs text-slate-800">
+                  <th scope="col" className="px-5 py-2.5 font-semibold">Name</th>
+                  <th scope="col" className="px-3 py-2.5 font-semibold">Joined</th>
+                  <th scope="col" className="px-3 py-2.5 font-semibold">Status</th>
+                  <th scope="col" className="px-3 py-2.5 font-semibold">Progress</th>
+                  <th scope="col" className="px-3 py-2.5 font-semibold">Final exam</th>
+                  <th scope="col" className="px-3 py-2.5 font-semibold">Team</th>
+                  <th scope="col" className="px-3 py-2.5 font-semibold">SWOT</th>
                   <th scope="col" className="px-3 py-2.5"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-200">
                 {rows.map((row) => {
                   const exited = isExited(row);
                   const progress = progressFor(row);
@@ -1013,62 +1014,58 @@ export function BatchTrackerDetail({
                   return (
                     <tr
                       key={row.enrollmentId}
-                      className="cursor-pointer transition duration-150 hover:bg-slate-50/80"
-                      onClick={() => setViewing(row)}
+                      className="cursor-pointer transition duration-150 hover:bg-slate-100"
+                      onClick={() =>
+                        router.push(
+                          role === "trainer"
+                            ? `/trainer/trainees/${row.trainee.id}?batchId=${batch.id}`
+                            : `/admin/trainees/${row.trainee.id}`,
+                        )
+                      }
                     >
                       <td className="px-5 py-3">
                         <div className="flex flex-wrap items-center gap-2">
-                          <Link
-                            href={
-                              role === "trainer"
-                                ? `/trainer/trainees/${row.trainee.id}?batchId=${batch.id}`
-                                : `/admin/trainees/${row.trainee.id}`
-                            }
-                            className="font-medium text-slate-900 hover:text-violet-700"
-                            onClick={(event) => event.stopPropagation()}
-                          >
-                            {row.trainee.name}
-                          </Link>
+                          <span className="font-semibold text-slate-950">{row.trainee.name}</span>
                           {row.joinedLate ? <LateTag /> : null}
                         </div>
                         {exited && (row.exitedAt || row.exitReason) ? (
-                          <p className="mt-0.5 text-xs text-slate-500">
+                          <p className="mt-0.5 text-xs font-medium text-slate-700">
                             {[row.exitedAt ? `Left ${formatDay(row.exitedAt)}` : null, row.exitReason || null]
                               .filter(Boolean)
                               .join(" · ")}
                           </p>
                         ) : null}
                       </td>
-                      <td className="px-3 py-3 whitespace-nowrap text-slate-600 tabular-nums">
+                      <td className="px-3 py-3 whitespace-nowrap font-medium text-slate-800 tabular-nums">
                         {formatDay(row.joinedAt)}
-                        <span className="text-slate-400"> · Day {row.joinDay}</span>
+                        <span className="text-slate-600"> · Day {row.joinDay}</span>
                       </td>
                       <td className="px-3 py-3">
                         <TraineeStageBadge stage={row.stage} />
                       </td>
                       <td className="px-3 py-3">
                         {exited ? (
-                          <span className="text-slate-400 tabular-nums">{Math.round(progress)}%</span>
+                          <span className="font-medium text-slate-600 tabular-nums">{Math.round(progress)}%</span>
                         ) : (
                           <div className="flex w-32 items-center gap-2">
                             <div className="flex-1">
                               <ProgressBar value={progress} />
                             </div>
-                            <span className="w-9 text-right text-xs text-slate-600 tabular-nums">
+                            <span className="w-9 text-right text-xs font-semibold text-slate-800 tabular-nums">
                               {Math.round(progress)}%
                             </span>
                           </div>
                         )}
                       </td>
-                      <td className="px-3 py-3 whitespace-nowrap text-slate-600 tabular-nums">
+                      <td className="px-3 py-3 whitespace-nowrap font-medium text-slate-800 tabular-nums">
                         {exam ? (exam.needsReview ? "Grading" : `${exam.score ?? "–"}%`) : "–"}
                       </td>
-                      <td className="px-3 py-3 text-slate-600">{row.team?.name ?? "–"}</td>
+                      <td className="px-3 py-3 font-medium text-slate-800">{row.team?.name ?? "–"}</td>
                       <td className="px-3 py-3">
                         {(() => {
                           const status = swotStatus[row.trainee.id];
-                          const filled = status?.hasSwot;
-                          const tip = filled && status.lastUpdatedAt
+                          const filled = Boolean(status?.hasSwot);
+                          const tip = filled && status?.lastUpdatedAt
                             ? `SWOT updated ${relativeSwotTime(status.lastUpdatedAt)}`
                             : "No SWOT yet";
                           return (
@@ -1080,10 +1077,14 @@ export function BatchTrackerDetail({
                                 event.stopPropagation();
                                 setSwotTrainee({ id: row.trainee.id, name: row.trainee.name });
                               }}
-                              className={`inline-block h-3 w-3 rounded-full ring-2 ring-offset-2 ${
-                                filled ? "bg-violet-600 ring-violet-200" : "bg-transparent ring-slate-300"
+                              className={`inline-flex h-7 w-7 items-center justify-center rounded-full transition ${
+                                filled
+                                  ? "bg-emerald-100 text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-200"
+                                  : "bg-slate-100 text-slate-400 ring-1 ring-slate-200 hover:bg-slate-200"
                               }`}
-                            />
+                            >
+                              {filled ? <Check className="h-4 w-4" strokeWidth={2.5} /> : <span className="text-sm font-semibold">–</span>}
+                            </button>
                           );
                         })()}
                       </td>

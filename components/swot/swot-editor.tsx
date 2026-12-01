@@ -246,9 +246,9 @@ export function SwotEditor({
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         {authorLine ? (
-          <p className="text-sm text-slate-500">
+          <p className="min-w-0 flex-1 text-sm text-slate-500">
             Added by <span className="font-medium text-slate-800">{authorLine.added}</span>
             {authorLine.updatedBy ? (
               <>
@@ -259,9 +259,18 @@ export function SwotEditor({
             <span className="text-slate-400"> · {authorLine.updated}</span>
           </p>
         ) : (
-          <p className="text-sm text-slate-500">No SWOT yet. Add the first version below.</p>
+          <p className="min-w-0 flex-1 text-sm text-slate-500">No SWOT yet. Add the first version below.</p>
         )}
-        {dirty ? <span className="shrink-0 text-xs font-medium text-amber-700">Unsaved changes</span> : null}
+        <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
+          {dirty ? <span className="text-xs font-medium text-amber-700">Unsaved changes</span> : null}
+          <button type="button" onClick={() => void suggest()} disabled={suggesting} className={secondaryButtonClass}>
+            <Sparkles className="h-4 w-4" />
+            {suggesting ? "Suggesting…" : "Suggest"}
+          </button>
+          <button type="button" onClick={() => void save()} disabled={saving} className={primaryButtonClass}>
+            {saving ? "Saving…" : "Save version"}
+          </button>
+        </div>
       </div>
 
       <div className={`grid grid-cols-1 sm:grid-cols-2 ${expanded ? "gap-0" : "gap-3"}`}>
@@ -302,7 +311,7 @@ export function SwotEditor({
           expanded ? "!-mt-5 max-h-0 p-0 opacity-0 !ring-0" : "max-h-48 p-3.5 opacity-100"
         }`}
       >
-        <span className="text-sm font-semibold text-slate-800">Notes for the next trainer</span>
+        <span className="text-sm font-semibold text-slate-800">Notes</span>
         <textarea
           value={fields.notes}
           onChange={(event) => setField("notes", event.target.value)}
@@ -315,48 +324,18 @@ export function SwotEditor({
 
       {error ? <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-800">{error}</p> : null}
 
-      <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="border-t border-slate-100 pt-4">
         <button
           type="button"
-          role="switch"
-          aria-checked={fields.sharedWithTrainee}
-          onClick={() => setField("sharedWithTrainee", !fields.sharedWithTrainee)}
-          className="flex items-center gap-3 text-left"
+          onClick={() => {
+            setShowHistory((open) => !open);
+            window.setTimeout(() => historyRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 40);
+          }}
+          className={ghostButtonClass}
         >
-          <span
-            className={`relative h-6 w-11 rounded-full transition ${fields.sharedWithTrainee ? "bg-violet-600" : "bg-slate-200"}`}
-          >
-            <span
-              className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition ${fields.sharedWithTrainee ? "left-5" : "left-0.5"}`}
-            />
-          </span>
-          <span>
-            <span className="block text-sm font-medium text-slate-800">Share with trainee</span>
-            <span className="block text-xs text-slate-500">
-              {fields.sharedWithTrainee ? "Visible on their Learn page after you save" : "Only trainers and admins can see this"}
-            </span>
-          </span>
+          <Clock3 className="h-4 w-4" />
+          History{history.length > 0 ? ` · ${history.length}` : ""}
         </button>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setShowHistory((open) => !open);
-              window.setTimeout(() => historyRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 40);
-            }}
-            className={ghostButtonClass}
-          >
-            <Clock3 className="h-4 w-4" />
-            History{history.length > 0 ? ` · ${history.length}` : ""}
-          </button>
-          <button type="button" onClick={() => void suggest()} disabled={suggesting} className={secondaryButtonClass}>
-            <Sparkles className="h-4 w-4" />
-            {suggesting ? "Suggesting…" : "Suggest"}
-          </button>
-          <button type="button" onClick={() => void save()} disabled={saving} className={primaryButtonClass}>
-            {saving ? "Saving…" : "Save version"}
-          </button>
-        </div>
       </div>
 
       {showHistory ? (
@@ -377,9 +356,6 @@ export function SwotEditor({
                   <span className="font-medium text-slate-900">{index === 0 ? "Current" : version.author.name}</span>
                   <span className="text-slate-500"> · {relativeSwotTime(version.createdAt)}</span>
                 </span>
-                {version.sharedWithTrainee ? (
-                  <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700">Shared</span>
-                ) : null}
               </button>
             ))}
           </div>

@@ -26,7 +26,7 @@ export function TrainerCourseBatchFilters({
   hideProgram = false,
 }: Props) {
   return (
-    <div className={hideProgram ? "max-w-sm" : "grid gap-3 sm:grid-cols-2"}>
+    <div className={hideProgram ? "w-full" : "grid gap-3 sm:grid-cols-2"}>
       {hideProgram ? null : (
         <label className="block text-xs font-medium tracking-wide text-slate-500 uppercase" htmlFor="trainer-course">
           Course

@@ -2,13 +2,14 @@
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ClipboardCheck, Search } from "lucide-react";
+import { ClipboardCheck } from "lucide-react";
 import { TrainerShell } from "@/components/trainer-shell";
+import { UserAvatar } from "@/components/user-avatar";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/empty-state";
 import { AuditHistoryPanel } from "@/features/audits/audit-history-panel";
+import { AuditScopeSelect } from "@/features/audits/audit-scope-select";
 import { getTraineeAudits, listAuditBatches, listAuditBatchTrainees } from "@/lib/api/audits";
 import { ApiClientError } from "@/lib/api/client";
-import { fieldClass } from "@/lib/ui/form-classes";
 import { useAuth } from "@/providers/auth-provider";
 import type { AuditBatchOption, AuditTraineeRow, AuditTraineeSummary } from "@/types/audit";
 
@@ -23,8 +24,9 @@ function AuditsWorkspace() {
   const [trainees, setTrainees] = useState<AuditTraineeRow[]>([]);
   const [traineeId, setTraineeId] = useState(searchParams.get("traineeId") ?? "");
   const [summary, setSummary] = useState<AuditTraineeSummary | null>(null);
-  const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
+  const [traineesLoading, setTraineesLoading] = useState(false);
+  const [summaryLoading, setSummaryLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -58,12 +60,14 @@ function AuditsWorkspace() {
 
   useEffect(() => {
     if (!batchId) {
+      setTrainees([]);
       return;
     }
     if (typeof window !== "undefined") {
       window.localStorage.setItem(LAST_BATCH_KEY, batchId);
     }
     let cancelled = false;
+    setTraineesLoading(true);
     const requestedTrainee = searchParams.get("traineeId") ?? "";
     listAuditBatchTrainees(batchId)
       .then((payload) => {
@@ -83,6 +87,9 @@ function AuditsWorkspace() {
         if (!cancelled) {
           setError(err instanceof ApiClientError ? err.message : "Unable to load trainees");
         }
+      })
+      .finally(() => {
+        if (!cancelled) setTraineesLoading(false);
       });
     return () => {
       cancelled = true;
@@ -99,9 +106,11 @@ function AuditsWorkspace() {
 
   useEffect(() => {
     if (!batchId || !traineeId) {
+      setSummary(null);
       return;
     }
     let cancelled = false;
+    setSummaryLoading(true);
     getTraineeAudits(traineeId, batchId)
       .then((payload) => {
         if (!cancelled) {
@@ -113,135 +122,130 @@ function AuditsWorkspace() {
         if (!cancelled) {
           setError(err instanceof ApiClientError ? err.message : "Unable to load audits");
         }
+      })
+      .finally(() => {
+        if (!cancelled) setSummaryLoading(false);
       });
     return () => {
       cancelled = true;
     };
   }, [batchId, traineeId]);
 
-  const visibleTrainees = batchId ? trainees : [];
-  const visibleSummary = batchId && traineeId ? summary : null;
+  const batchOptions = useMemo(
+    () =>
+      batches.map((batch) => ({
+        id: batch.id,
+        title: batch.name,
+        subtitle: `${batch.traineeCount} trainee${batch.traineeCount === 1 ? "" : "s"}${
+          batch.code ? ` · ${batch.code}` : ""
+        }`,
+        meta: batch.startDate ? `Starts ${batch.startDate}` : undefined,
+      })),
+    [batches],
+  );
 
-  const filteredTrainees = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return visibleTrainees;
-    return visibleTrainees.filter((row) => `${row.name} ${row.email}`.toLowerCase().includes(needle));
-  }, [query, visibleTrainees]);
+  const traineeOptions = useMemo(
+    () =>
+      trainees.map((row) => ({
+        id: row.id,
+        title: row.name,
+        subtitle: row.email,
+        meta:
+          row.auditCount > 0
+            ? `${row.auditCount} audit${row.auditCount === 1 ? "" : "s"}${
+                row.averageScore != null ? ` · avg ${row.averageScore}` : ""
+              }${row.lastAuditDate ? ` · last ${row.lastAuditDate}` : ""}`
+            : "Not audited yet",
+        badge: row.auditCount > 0 ? "Done" : "New",
+        leading: <UserAvatar name={row.name} size="sm" />,
+      })),
+    [trainees],
+  );
 
   const selectedBatch = batches.find((batch) => batch.id === batchId);
-  const selectedTrainee = visibleTrainees.find((row) => row.id === traineeId);
+  const selectedTrainee = trainees.find((row) => row.id === traineeId);
 
   if (!user) return null;
 
   return (
     <TrainerShell title="Audit Report" user={user}>
-      <div className="space-y-5">
-        <section className="rounded-2xl bg-gradient-to-br from-violet-50 via-fuchsia-50 to-rose-50 p-5 ring-1 ring-violet-100">
-          <p className="text-xs font-semibold tracking-[0.18em] text-violet-700 uppercase">Quality coaching</p>
-          <h2 className="mt-2 text-xl font-semibold text-slate-900">Call & Chat audits</h2>
-          <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">
-            Pick a batch, open a trainee, and record scored Call or Chat audits with attachments and full history.
+      <div className="space-y-4">
+        <header className="rounded-2xl bg-white p-5 ring-1 ring-slate-950/5">
+          <p className="text-xs font-semibold tracking-[0.16em] text-violet-600 uppercase">Quality coaching</p>
+          <h1 className="mt-1 text-xl font-semibold text-slate-900">Call & Chat audits</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Choose batch and trainee, then record or review Call and Chat audits.
           </p>
-          <label className="mt-4 block max-w-md text-xs font-semibold tracking-wide text-violet-800 uppercase">
-            1. Batch
-            <select
-              className={`${fieldClass} mt-1.5 bg-white font-normal text-slate-900 normal-case`}
+
+          <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            <AuditScopeSelect
+              label="Batch"
+              placeholder="Choose batch"
               value={batchId}
+              options={batchOptions}
               disabled={!batches.length}
-              onChange={(event) => {
-                setBatchId(event.target.value);
+              loading={loading}
+              searchPlaceholder="Search batches…"
+              emptyLabel={batches.length ? "No batches match" : "No batches available"}
+              onChange={(nextId) => {
+                setBatchId(nextId);
                 setTraineeId("");
                 setSummary(null);
               }}
-            >
-              {!batches.length ? <option value="">No assigned batches</option> : null}
-              {batches.map((batch) => (
-                <option key={batch.id} value={batch.id}>
-                  {batch.name} · {batch.programTitle}
-                </option>
-              ))}
-            </select>
-          </label>
-        </section>
+            />
+            <AuditScopeSelect
+              label="Trainee"
+              placeholder={batchId ? "Choose trainee" : "Choose a batch first"}
+              value={traineeId}
+              options={traineeOptions}
+              disabled={!batchId || traineesLoading}
+              loading={traineesLoading}
+              searchPlaceholder="Search name or email…"
+              emptyLabel={trainees.length ? "No trainees match" : "No trainees in this batch"}
+              onChange={setTraineeId}
+            />
+          </div>
+        </header>
 
         {error ? <ErrorState message={error} /> : null}
+
         {loading ? (
           <section className="rounded-2xl bg-white px-5 ring-1 ring-slate-950/5">
             <LoadingState label="Loading audit workspace…" />
           </section>
-        ) : null}
-
-        {!loading && batchId && !traineeId ? (
-          <section className="overflow-hidden rounded-2xl bg-white ring-1 ring-slate-950/5">
-            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-              <div>
-                <h2 className="flex items-center gap-2 font-semibold text-slate-900">
-                  <ClipboardCheck className="h-4 w-4 text-violet-600" />
-                  2. Trainees
-                </h2>
-                <p className="mt-0.5 text-sm text-slate-500">{selectedBatch?.name}</p>
+        ) : !traineeId ? (
+          <section className="flex min-h-[320px] flex-col items-center justify-center rounded-2xl bg-white px-6 py-12 text-center ring-1 ring-slate-950/5">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-50 text-violet-700">
+              <ClipboardCheck className="h-5 w-5" />
+            </span>
+            <p className="mt-4 text-base font-semibold text-slate-900">
+              {!batchId ? "Choose a batch" : "Choose a trainee"}
+            </p>
+            <p className="mt-1 max-w-sm text-sm text-slate-500">
+              {!batchId
+                ? "Open the Batch dropdown above to get started."
+                : `Open the Trainee dropdown to audit someone in ${selectedBatch?.name ?? "this batch"}.`}
+            </p>
+            {!batchId && !batches.length ? (
+              <div className="mt-4">
+                <EmptyState title="No batches" description="No assigned batches are available for audits." />
               </div>
-              <label className="relative w-full max-w-xs">
-                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search name or email"
-                  className={`${fieldClass} pl-9`}
-                />
-              </label>
-            </div>
-            {filteredTrainees.length === 0 ? (
-              <div className="px-5 py-8">
-                <EmptyState title="No trainees in this batch" description="Enroll trainees before recording audits." />
-              </div>
-            ) : (
-              <ul className="divide-y divide-slate-100">
-                {filteredTrainees.map((row) => (
-                  <li key={row.id}>
-                    <button
-                      type="button"
-                      className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left hover:bg-violet-50/40"
-                      onClick={() => setTraineeId(row.id)}
-                    >
-                      <div>
-                        <p className="font-medium text-slate-900">{row.name}</p>
-                        <p className="text-sm text-slate-500">{row.email}</p>
-                      </div>
-                      <div className="text-right text-sm">
-                        <p className="font-medium text-slate-800">{row.auditCount} audits</p>
-                        <p className="text-slate-500">
-                          {row.lastAuditDate ? `Last ${row.lastAuditDate}` : "No audits yet"}
-                          {row.averageScore != null ? ` · avg ${row.averageScore}` : ""}
-                        </p>
-                      </div>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+            ) : null}
           </section>
-        ) : null}
-
-        {!loading && batchId && traineeId && selectedTrainee && visibleSummary ? (
-          <div className="space-y-3">
-            <button
-              type="button"
-              className="text-sm font-medium text-violet-700"
-              onClick={() => setTraineeId("")}
-            >
-              ← Back to trainees
-            </button>
-            <AuditHistoryPanel
-              key={`${traineeId}:${batchId}:${visibleSummary.summary.total}`}
-              traineeId={traineeId}
-              traineeName={selectedTrainee.name}
-              batchId={batchId}
-              batchName={selectedBatch ? `${selectedBatch.name} · ${selectedBatch.programTitle}` : "Batch"}
-              initial={visibleSummary}
-            />
-          </div>
-        ) : null}
+        ) : summaryLoading || !selectedTrainee || !summary ? (
+          <section className="rounded-2xl bg-white px-5 py-8 ring-1 ring-slate-950/5">
+            <LoadingState label="Loading audits…" />
+          </section>
+        ) : (
+          <AuditHistoryPanel
+            key={`${traineeId}:${batchId}`}
+            traineeId={traineeId}
+            traineeName={selectedTrainee.name}
+            batchId={batchId}
+            batchName={selectedBatch?.name ?? "Batch"}
+            initial={summary}
+          />
+        )}
       </div>
     </TrainerShell>
   );
