@@ -164,17 +164,17 @@ export default function TrainerAssignmentsPage() {
     <TrainerShell title="Assignments" user={user}>
       <div className="space-y-5">
         <GivenAssignmentBoard batchId={batchId} />
-        <section className="rounded-2xl bg-gradient-to-br from-slate-950 to-slate-800 p-5 text-white shadow-sm">
+        <section className="rounded-2xl bg-white p-5 text-slate-900 shadow-sm ring-1 ring-slate-950/5">
           <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
             <div>
-              <p className="text-xs font-semibold tracking-[0.18em] text-violet-300 uppercase">Review workspace</p>
+              <p className="text-xs font-semibold tracking-[0.18em] text-violet-600 uppercase">Review workspace</p>
               <h2 className="mt-2 text-xl font-semibold">Choose a batch, then a course</h2>
-              <p className="mt-1 max-w-xl text-sm leading-6 text-slate-300">
+              <p className="mt-1 max-w-xl text-sm leading-6 text-slate-500">
                 See every assignment and jump straight to the newest trainee work.
               </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:w-[34rem]">
-              <label className="text-xs font-semibold tracking-wide text-slate-300 uppercase">
+              <label className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
                 1. Batch
                 <select
                   className={`${fieldClass} mt-1.5 bg-white font-normal text-slate-900 normal-case`}
@@ -186,7 +186,7 @@ export default function TrainerAssignmentsPage() {
                   {batches.map((batch) => <option key={batch.id} value={batch.id}>{batch.name}</option>)}
                 </select>
               </label>
-              <label className="text-xs font-semibold tracking-wide text-slate-300 uppercase">
+              <label className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
                 2. Course
                 <select
                   className={`${fieldClass} mt-1.5 bg-white font-normal text-slate-900 normal-case`}

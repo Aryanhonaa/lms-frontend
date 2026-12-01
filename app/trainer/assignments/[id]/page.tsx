@@ -226,27 +226,27 @@ export default function TrainerAssignmentDetailPage() {
       {payload ? (
         <section className="grid gap-4">
           <div className="overflow-hidden rounded-2xl bg-white ring-1 ring-slate-950/5">
-            <div className="bg-gradient-to-r from-slate-950 to-slate-800 px-5 py-5 text-white">
-              <p className="text-xs font-semibold tracking-[0.16em] text-violet-300 uppercase">Assignment review</p>
+            <div className="border-b border-slate-100 bg-white px-5 py-5 text-slate-900">
+              <p className="text-xs font-semibold tracking-[0.16em] text-violet-600 uppercase">Assignment review</p>
               <h2 className="mt-1 text-xl font-semibold">{payload.assignment.title}</h2>
-              <p className="mt-1 text-sm text-slate-300">
+              <p className="mt-1 text-sm text-slate-500">
                 {payload.assignment.programTitle} · {selectedBatch?.name} · {payload.assignment.location}
               </p>
               <div className="mt-4 grid gap-2 sm:grid-cols-3">
-                <div className="rounded-xl bg-white/10 px-3 py-2.5">
-                  <p className="text-xs text-slate-300">Submitted</p>
+                <div className="rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-950/5">
+                  <p className="text-xs text-slate-500">Submitted</p>
                   <p className="mt-0.5 font-semibold">
                     {payload.roster.filter((row) => row.status !== "NOT_STARTED").length} trainees
                   </p>
                 </div>
-                <div className="rounded-xl bg-white/10 px-3 py-2.5">
-                  <p className="text-xs text-slate-300">Waiting for review</p>
+                <div className="rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-950/5">
+                  <p className="text-xs text-slate-500">Waiting for review</p>
                   <p className="mt-0.5 font-semibold">
                     {payload.roster.filter((row) => row.status === "SUBMITTED").length} submissions
                   </p>
                 </div>
-                <div className="rounded-xl bg-white/10 px-3 py-2.5">
-                  <p className="text-xs text-slate-300">Maximum score</p>
+                <div className="rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-950/5">
+                  <p className="text-xs text-slate-500">Maximum score</p>
                   <p className="mt-0.5 font-semibold">{payload.assignment.maxScore} points</p>
                 </div>
               </div>
