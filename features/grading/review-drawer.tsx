@@ -172,7 +172,7 @@ export function ReviewDrawer({
           })),
         );
       }
-      onDone("Grade saved");
+      onDone("Grade saved.");
     } catch (err: unknown) {
       setError(err instanceof ApiClientError ? err.message : "Unable to save the grade");
     } finally {
@@ -189,7 +189,7 @@ export function ReviewDrawer({
         action: "RETURN",
         feedback,
       });
-      onDone("Resubmission requested");
+      onDone("Resubmission requested.");
     } catch (err: unknown) {
       setError(err instanceof ApiClientError ? err.message : "Unable to request a resubmission");
     } finally {
@@ -302,6 +302,7 @@ export function ReviewDrawer({
             </div>
             <label className="mt-4 block text-sm font-medium text-[#1b1630]">
               Feedback
+              <span className="mt-0.5 block text-xs font-normal text-[#6d6785]">Optional. The trainee sees this when you save a grade or ask for a resubmission.</span>
               <textarea
                 rows={4}
                 className={`${fieldClass} mt-1 rounded-xl font-normal`}

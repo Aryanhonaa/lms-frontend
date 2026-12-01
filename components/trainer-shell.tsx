@@ -14,6 +14,7 @@ import {
   ClipboardCheck,
   Clock3,
   Inbox,
+  LifeBuoy,
   LayoutDashboard,
   ListChecks,
   LogOut,
@@ -77,6 +78,7 @@ const TRAINER_NAV: NavSection[] = [
     items: [
       { href: "/trainer/programs", label: "Courses", hint: "Build and edit courses", icon: BookOpen },
       { href: "/trainer/trainees", label: "Trainees", hint: "People in your batches", icon: Users },
+      { href: "/trainer/interventions", label: "Interventions", hint: "Trainees who need help", icon: LifeBuoy },
       { href: "/trainer/batch-tracker", label: "Batches", hint: "Runs, courses, and progress", icon: BarChart3 },
     ],
   },

@@ -57,9 +57,7 @@ export function CertificateViewer({
     return null;
   }
 
-  const verifyUrl =
-    certificate.verificationUrl ??
-    `${window.location.origin}/verify?id=${encodeURIComponent(certificate.certificateId)}`;
+  const verifyUrl = `${window.location.origin}/verify?id=${encodeURIComponent(certificate.certificateId)}`;
 
   async function copyLink() {
     try {

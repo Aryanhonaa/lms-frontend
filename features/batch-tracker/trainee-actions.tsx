@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { Dialog } from "@/components/ui/dialog";
-import { useAuth } from "@/providers/auth-provider";
 import { RequiredMark } from "@/components/ui/required-mark";
 import {
   handOver,
@@ -295,16 +294,12 @@ export function HandoverDialog({
   onClose: () => void;
   onDone: () => void;
 }) {
-  const { user } = useAuth();
   const [teams, setTeams] = useState<Team[] | null>(null);
   const [selected, setSelected] = useState<string[]>(preselected);
   const [teamId, setTeamId] = useState("");
-  const [overrideReason, setOverrideReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const needsOverride =
-    user?.role === "SUPER_ADMIN" &&
-    candidates.some((row) => selected.includes(row.enrollmentId) && !row.certified);
+  const certified = candidates.filter((row) => row.certified);
 
   useEffect(() => {
     if (!open) {
@@ -335,8 +330,8 @@ export function HandoverDialog({
       setError("Choose a team and at least one trainee.");
       return;
     }
-    if (needsOverride && overrideReason.trim().length < 8) {
-      setError("Add an override reason of at least 8 characters. These trainees are not certified yet.");
+    if (selected.some((id) => !certified.some((row) => row.enrollmentId === id))) {
+      setError("Only certified trainees can be handed over.");
       return;
     }
     setBusy(true);
@@ -346,7 +341,6 @@ export function HandoverDialog({
         enrollmentIds: selected,
         teamId,
         date: String(data.get("date") ?? "") || undefined,
-        ...(needsOverride ? { overrideReason: overrideReason.trim() } : {}),
       });
       onDone();
     } catch (err: unknown) {
@@ -415,16 +409,12 @@ export function HandoverDialog({
           />
         </label>
         <fieldset>
-          <legend className={labelClass}>{user?.role === "SUPER_ADMIN" ? "Trainees" : "Certified trainees"}</legend>
-          {candidates.length === 0 ? (
-            <p className="mt-2 text-sm text-slate-500">
-              {user?.role === "SUPER_ADMIN"
-                ? "Everyone still in this batch has been handed over."
-                : "Hand over opens after a trainee is certified. None are certified yet."}
-            </p>
+          <legend className={labelClass}>Certified trainees</legend>
+          {certified.length === 0 ? (
+            <p className="mt-2 text-sm text-slate-500">Hand over opens after a trainee is certified. None are certified yet.</p>
           ) : (
             <ul className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200">
-              {candidates.map((row) => (
+              {certified.map((row) => (
                 <li key={row.enrollmentId}>
                   <label className="flex cursor-pointer items-center gap-3 px-3 py-2.5 text-sm">
                     <input
@@ -433,10 +423,7 @@ export function HandoverDialog({
                       onChange={() => toggle(row.enrollmentId)}
                       className="h-4 w-4 rounded border-slate-300 accent-violet-600"
                     />
-                    <span className="flex-1 text-slate-900">
-                      {row.trainee.name}
-                      {row.certified ? "" : " · not certified"}
-                    </span>
+                    <span className="flex-1 text-slate-900">{row.trainee.name}</span>
                     <span className="text-xs text-slate-400">{row.trainee.email}</span>
                   </label>
                 </li>
@@ -444,18 +431,6 @@ export function HandoverDialog({
             </ul>
           )}
         </fieldset>
-        {needsOverride ? (
-          <label className={labelClass}>
-            Override reason <RequiredMark />
-            <textarea
-              value={overrideReason}
-              onChange={(event) => setOverrideReason(event.target.value)}
-              rows={3}
-              className={`${fieldClass} mt-1 font-normal normal-case`}
-              placeholder="Why this trainee can be handed over before completing the course"
-            />
-          </label>
-        ) : null}
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
       </form>
     </Dialog>

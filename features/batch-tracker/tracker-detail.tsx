@@ -21,6 +21,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/providers/auth-provider";
+import { AdminSwotDrawer } from "@/components/swot/admin-swot-drawer";
 import { SwotDrawer } from "@/components/swot/swot-drawer";
 import { relativeSwotTime } from "@/components/swot/swot-grid";
 import { Dialog } from "@/components/ui/dialog";
@@ -44,7 +45,7 @@ import { BatchStatusBadge, LateTag, LobChip, TraineeStageBadge } from "./badges"
 import { DeleteBatchDialog } from "./delete-batch-dialog";
 import { EditBatchCoursesDialog } from "./edit-batch-courses-dialog";
 import { EditBatchTeamDialog } from "./edit-batch-team-dialog";
-import { GLOSSARY, STAGE_META, batchTitle, downloadCsv, formatDay, formatPct, isExited } from "./format";
+import { GLOSSARY, STAGE_META, batchTitle, copyPlainTable, formatDay, formatPct, isExited } from "./format";
 import { ExitDialog, HandoverDialog, JoinedDateDialog, RemoveEnrollmentDialog } from "./trainee-actions";
 
 type Filter =
@@ -503,6 +504,7 @@ export function BatchTrackerDetail({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [courseFilter, setCourseFilter] = useState<string>("all");
   const [busy, setBusy] = useState(false);
+  const [copiedExport, setCopiedExport] = useState(false);
   const [swotStatus, setSwotStatus] = useState<Record<string, { hasSwot: boolean; lastUpdatedAt: string | null }>>({});
   const [swotTrainee, setSwotTrainee] = useState<{ id: string; name: string } | null>(null);
 
@@ -587,20 +589,17 @@ export function BatchTrackerDetail({
   const activeCourseId = courseFilter === "all" ? "all" : courseOptions.some((c) => c.id === courseFilter) ? courseFilter : (courseOptions[0]?.id ?? "all");
 
   const rows = useMemo(() => (data ? data.trainees.filter(FILTERS[filter].match) : []), [data, filter]);
-  const superAdmin = user?.role === "SUPER_ADMIN";
   const handoverCandidates = useMemo(
     () =>
       data
-        ? data.trainees.filter((row) => !isExited(row) && !row.handedOverAt && (superAdmin || row.certified))
+        ? data.trainees.filter((row) => !isExited(row) && !row.handedOverAt && row.certified)
         : [],
-    [data, superAdmin],
+    [data],
   );
   const handoverDisabledReason =
     handoverCandidates.length > 0
       ? null
-      : superAdmin
-        ? "Everyone still in this batch has already been handed over."
-        : "Hand over opens after a trainee is certified. None are certified yet.";
+      : "Hand over opens after a trainee is certified. None are certified yet.";
 
   function progressFor(row: TrackerTrainee): number {
     if (activeCourseId === "all") {
@@ -674,12 +673,10 @@ export function BatchTrackerDetail({
           },
         );
     }
-    if (!row.handedOverAt && (user?.role === "SUPER_ADMIN" || row.certified)) {
+    if (!row.handedOverAt && row.certified) {
       actions.push({
         label: "Hand over",
-        hint: row.certified
-          ? "Send them to a team. That team's Team Lead can view them."
-          : "Not certified yet. A Super Admin can hand them over with a reason.",
+        hint: "Send them to a team. That team's Team Lead can view them.",
         icon: Send,
         onSelect: () => setHandover({ key: Date.now(), preselected: [row.enrollmentId] }),
       });
@@ -721,8 +718,7 @@ export function BatchTrackerDetail({
   }
 
   function exportTrainees() {
-    downloadCsv(
-      `${batchTitle(batch)}-trainees.csv`,
+    void copyPlainTable(
       ["Name", "Email", "Batch", "Sales Trainer", "Support Trainer", "Joined", "Status", "Progress %", "Final Exam", "Certified", "Team", "Handed Over", "Exit Date", "Exit Reason"],
       data!.trainees.map((row) => [
         row.trainee.name,
@@ -740,7 +736,11 @@ export function BatchTrackerDetail({
         row.exitedAt ?? "",
         row.exitReason,
       ]),
-    );
+    ).then((ok) => {
+      if (!ok) return;
+      setCopiedExport(true);
+      window.setTimeout(() => setCopiedExport(false), 1600);
+    });
   }
 
   return (
@@ -802,7 +802,7 @@ export function BatchTrackerDetail({
           ) : null}
           <button type="button" className={secondaryButtonClass} onClick={exportTrainees}>
             <Download className="h-4 w-4" />
-            Export
+            {copiedExport ? "Copied" : "Export"}
           </button>
           {batch.actualCompletionDate ? (
             <button
@@ -1078,11 +1078,7 @@ export function BatchTrackerDetail({
                               aria-label={tip}
                               onClick={(event) => {
                                 event.stopPropagation();
-                                if (role === "trainer") {
-                                  setSwotTrainee({ id: row.trainee.id, name: row.trainee.name });
-                                } else {
-                                  router.push(`/admin/trainees/${row.trainee.id}`);
-                                }
+                                setSwotTrainee({ id: row.trainee.id, name: row.trainee.name });
                               }}
                               className={`inline-block h-3 w-3 rounded-full ring-2 ring-offset-2 ${
                                 filled ? "bg-violet-600 ring-violet-200" : "bg-transparent ring-slate-300"
@@ -1103,8 +1099,9 @@ export function BatchTrackerDetail({
         )}
       </section>
 
+      {role === "trainer" ? (
       <SwotDrawer
-        traineeId={role === "trainer" ? swotTrainee?.id ?? null : null}
+        traineeId={swotTrainee?.id ?? null}
         traineeName={swotTrainee?.name}
         batchId={batch.id}
         onClose={() => setSwotTrainee(null)}
@@ -1118,6 +1115,14 @@ export function BatchTrackerDetail({
           });
         }}
       />
+      ) : (
+        <AdminSwotDrawer
+          traineeId={swotTrainee?.id ?? null}
+          traineeName={swotTrainee?.name}
+          batchId={batch.id}
+          onClose={() => setSwotTrainee(null)}
+        />
+      )}
 
       <Dialog open={Boolean(viewing)} title={viewing?.trainee.name ?? ""} onClose={() => setViewing(null)} side>
         {viewing ? <TraineeJourney row={viewing} batch={batch} /> : null}

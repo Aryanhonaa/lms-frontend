@@ -48,7 +48,10 @@ function longDate(value: string): string {
 
 /** Short "host/verify" form of the verification link, printed so a paper copy can still be checked. */
 function verifyLabel(certificate: CertificateArtworkData): string | null {
-  if (!certificate.verificationUrl) {
+  if (typeof window !== "undefined" && certificate.certificateId) {
+    return `${window.location.host}/verify`;
+  }
+  if (!certificate.verificationUrl || certificate.verificationUrl.includes(",")) {
     return null;
   }
   try {

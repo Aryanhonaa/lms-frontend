@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AdminPageHeader } from "@/features/admin/page-header";
 import {
@@ -11,6 +12,7 @@ import {
 import {
   DeleteUserDialog,
   USER_DELETED_MESSAGE,
+  USER_DELETED_NOTICE_KEY,
   deleteUserButtonClass,
   type DeletableUser,
 } from "@/features/admin/delete-user-dialog";
@@ -51,6 +53,13 @@ function UsersDirectory() {
   const [pendingDelete, setPendingDelete] = useState<DeletableUser | null>(null);
   const [pendingEdit, setPendingEdit] = useState<EditableUser | null>(null);
   const [traineeCounts, setTraineeCounts] = useState<Map<string, number>>(new Map());
+
+  useEffect(() => {
+    if (sessionStorage.getItem(USER_DELETED_NOTICE_KEY) === "1") {
+      sessionStorage.removeItem(USER_DELETED_NOTICE_KEY);
+      setSuccess(USER_DELETED_MESSAGE);
+    }
+  }, []);
 
   useEffect(() => {
     getAdminUsers()
@@ -143,13 +152,23 @@ function UsersDirectory() {
           <ul className="divide-y divide-slate-100">
             {visible.map((item) => (
               <li key={item.id} className="flex items-center justify-between gap-3 px-5 py-4">
-                <div className="flex items-center gap-3">
-                  <UserAvatar name={item.name} avatarUrl={item.avatarUrl} size="row" />
-                  <div>
-                    <p className="text-sm font-medium text-slate-900">{item.name}</p>
-                    <p className="text-sm text-slate-500">{item.email}</p>
+                {item.role === "TRAINEE" ? (
+                  <Link href={`/admin/trainees/${item.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+                    <UserAvatar name={item.name} avatarUrl={item.avatarUrl} size="row" />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-slate-900">{item.name}</p>
+                      <p className="truncate text-sm text-slate-500">{item.email}</p>
+                    </div>
+                  </Link>
+                ) : (
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <UserAvatar name={item.name} avatarUrl={item.avatarUrl} size="row" />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-slate-900">{item.name}</p>
+                      <p className="truncate text-sm text-slate-500">{item.email}</p>
+                    </div>
                   </div>
-                </div>
+                )}
                 <div className="flex shrink-0 items-center gap-2">
                   {roleFilter === "TEAM_LEAD" ? (
                     <span className="text-sm text-slate-600">{traineeCounts.get(item.id) ?? 0} trainees</span>

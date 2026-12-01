@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { breadcrumbsForPath } from "@/lib/navigation/breadcrumbs";
+import { useAuth } from "@/providers/auth-provider";
 
 const TRAIL_KEY = "lms:path-trail";
 
@@ -28,7 +29,12 @@ export function PageBreadcrumb({ entityLabel, className = "mb-3" }: { entityLabe
   const searchParams = useSearchParams();
   const query = searchParams.toString();
   const here = query ? `${pathname}?${query}` : pathname;
-  const crumbs = breadcrumbsForPath(pathname, entityLabel);
+  const { user } = useAuth();
+  const crumbs = breadcrumbsForPath(pathname, entityLabel).map((crumb) =>
+    user?.role === "SUPER_ADMIN" && crumb.href === "/admin/trainees"
+      ? { ...crumb, href: "/admin/users?role=TRAINEE" }
+      : crumb,
+  );
 
   useEffect(() => {
     const trail = readTrail();

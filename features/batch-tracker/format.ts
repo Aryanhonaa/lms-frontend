@@ -159,6 +159,22 @@ export function sheetRow(batch: TrackerBatch): Array<string | number> {
   ];
 }
 
+export function plainTable(header: readonly string[], rows: Array<Array<string | number>>): string {
+  const lines = [header, ...rows].map((row) =>
+    row.map((cell) => String(cell ?? "").replace(/[\t\r\n]+/g, " ")).join("\t"),
+  );
+  return lines.join("\n");
+}
+
+export async function copyPlainTable(header: readonly string[], rows: Array<Array<string | number>>): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(plainTable(header, rows));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function downloadCsv(filename: string, header: readonly string[], rows: Array<Array<string | number>>) {
   const text = [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\n");
   const blob = new Blob([`\uFEFF${text}`], { type: "text/csv;charset=utf-8" });

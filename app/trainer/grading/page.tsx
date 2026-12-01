@@ -354,6 +354,20 @@ export default function TrainerGradingPage() {
                       <p className="text-xs text-[#6d6785]">{formatExact(item.when)}</p>
                     </div>
                     <p className="min-w-16 text-right font-[family-name:var(--font-display)] text-lg">{item.score}</p>
+                    {historyKind === "assignments" ? (
+                      <button
+                        type="button"
+                        className="text-sm font-medium text-violet-700"
+                        onClick={() => {
+                          const source = gradedAssignments.find((row) => row.id === item.id);
+                          if (source) {
+                            setReview({ kind: "assignment", item: source, href: item.href });
+                          }
+                        }}
+                      >
+                        Review
+                      </button>
+                    ) : null}
                   </div>
                 </li>
               ))}

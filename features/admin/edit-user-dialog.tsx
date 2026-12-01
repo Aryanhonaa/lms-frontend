@@ -8,6 +8,7 @@ import { z } from "zod";
 import { Dialog } from "@/components/ui/dialog";
 import { RequiredMark } from "@/components/ui/required-mark";
 import { updateAdminUser } from "@/lib/api/admin";
+import { useAuth } from "@/providers/auth-provider";
 import { ApiClientError } from "@/lib/api/client";
 import type { AdminDirectoryUser } from "@/types/admin";
 import type { Role } from "@/types/domain";
@@ -101,7 +102,9 @@ export function EditUserDialog({
   onClose: () => void;
   onUpdated: (user: AdminDirectoryUser) => void;
 }) {
+  const { user: actor } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
+  const canDeactivate = Boolean(user && user.role !== "SUPER_ADMIN" && actor?.id !== user.id);
   const {
     register,
     handleSubmit,
@@ -150,7 +153,8 @@ export function EditUserDialog({
         name: values.name,
         email: values.email,
         ...(values.password?.trim() ? { password: values.password.trim() } : {}),
-        ...(user.role === "TEAM_LEAD" ? { isActive: values.isActive !== false, teamName: values.teamName.trim() } : {}),
+        ...(canDeactivate ? { isActive: values.isActive !== false } : {}),
+        ...(user.role === "TEAM_LEAD" ? { teamName: values.teamName.trim() } : {}),
         ...(user.role === "ADMIN" ? { canHandOver: values.canHandOver !== false } : {}),
       });
       onUpdated(payload.user);
@@ -220,7 +224,7 @@ export function EditUserDialog({
             {errors.teamName ? <span className="mt-1 block text-sm text-red-700">{errors.teamName.message}</span> : null}
           </label>
         ) : null}
-        {user?.role === "TEAM_LEAD" ? (
+        {canDeactivate ? (
           <label className="flex items-center gap-2 text-sm text-slate-800">
             <input type="checkbox" {...register("isActive")} />
             Account is active

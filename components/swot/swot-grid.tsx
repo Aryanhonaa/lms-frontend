@@ -57,13 +57,17 @@ export function swotPoints(value: string): string[] {
 export function SwotReadGrid({
   value,
   hideNotes = false,
+  notesLabel = "Notes",
+  emptyLabel = "No SWOT yet.",
 }: {
   value: Pick<SwotFields, "strengths" | "weaknesses" | "opportunities" | "threats" | "notes">;
   hideNotes?: boolean;
+  notesLabel?: string;
+  emptyLabel?: string;
 }) {
-  const empty = CELLS.every((cell) => !value[cell.key].trim());
+  const empty = CELLS.every((cell) => !value[cell.key].trim()) && (hideNotes || !value.notes.trim());
   if (empty) {
-    return <p className="text-sm text-slate-500">No SWOT yet. Add one below.</p>;
+    return <p className="text-sm text-slate-500">{emptyLabel}</p>;
   }
   return (
     <div className="space-y-3">
@@ -93,7 +97,7 @@ export function SwotReadGrid({
       </div>
       {!hideNotes && value.notes.trim() ? (
         <p className="rounded-2xl bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-600">
-          <span className="font-medium text-slate-800">Notes. </span>
+          <span className="font-medium text-slate-800">{notesLabel}. </span>
           {value.notes}
         </p>
       ) : null}

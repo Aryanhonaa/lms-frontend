@@ -31,7 +31,7 @@ import { BatchStatusBadge, LobChip } from "./badges";
 import {
   GLOSSARY,
   SHEET_COLUMNS,
-  downloadCsv,
+  copyPlainTable,
   formatDay,
   formatPct,
   monthBounds,
@@ -268,6 +268,7 @@ export function BatchTrackerBoard({ role, basePath, emptyHint }: Props) {
   const [search, setSearch] = useState(filters.q ?? "");
   const [reloadKey, setReloadKey] = useState(0);
   const [createOpen, setCreateOpen] = useState(false);
+  const [copiedExport, setCopiedExport] = useState(false);
   const [enrollBatch, setEnrollBatch] = useState<ProgramBatch | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TrackerBatch | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -482,12 +483,16 @@ export function BatchTrackerBoard({ role, basePath, emptyHint }: Props) {
                   type="button"
                   className={secondaryButtonClass}
                   disabled={data.batches.length === 0}
-                  onClick={() =>
-                    downloadCsv(`batch-tracker-${data.today}.csv`, SHEET_COLUMNS, data.batches.map(sheetRow))
-                  }
+                  onClick={() => {
+                    void copyPlainTable(SHEET_COLUMNS, data.batches.map(sheetRow)).then((ok) => {
+                      if (!ok) return;
+                      setCopiedExport(true);
+                      window.setTimeout(() => setCopiedExport(false), 1600);
+                    });
+                  }}
                 >
                   <Download className="h-4 w-4" />
-                  Export
+                  {copiedExport ? "Copied" : "Export"}
                 </button>
               </div>
             </div>

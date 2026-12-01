@@ -56,6 +56,9 @@ export default function ProgramPreviewPage() {
                 Open builder
               </Link>
             ) : null}
+            <Link href={`/trainer/interventions?programId=${program.id}`} className={secondaryButtonClass}>
+              Interventions
+            </Link>
             <button type="button" className={secondaryButtonClass} onClick={() => setDuplicateOpen(true)}>
               Duplicate
             </button>

@@ -9,6 +9,7 @@ import { ApiClientError } from "@/lib/api/client";
 import { COURSE_REVIEW_CHECK_EVENT } from "@/lib/course-review";
 import { fieldClass, primaryButtonClass, secondaryButtonClass } from "@/lib/ui/form-classes";
 import { RequiredMark } from "@/components/ui/required-mark";
+import { SignOutButton } from "@/components/sign-out-button";
 import type { PendingCourseReview } from "@/types/certificate";
 
 export function CourseReviewGate() {
@@ -107,6 +108,9 @@ export function CourseReviewGate() {
                 Review next course
               </button>
             ) : null}
+            <SignOutButton className="rounded-xl px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">
+              Log out
+            </SignOutButton>
           </div>
         </div>
       </div>
@@ -186,6 +190,9 @@ export function CourseReviewGate() {
                 ? "Submit review"
                 : "Submit review and get certificate"}
           </button>
+          <SignOutButton className="mt-2 w-full rounded-xl px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">
+            Log out
+          </SignOutButton>
         </form>
       </div>
     </div>

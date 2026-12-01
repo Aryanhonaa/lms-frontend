@@ -38,7 +38,6 @@ export function TeamLeadHandoverDialog({
   const [teamLeadId, setTeamLeadId] = useState("");
   const [selected, setSelected] = useState<string[]>(preselected);
   const [notes, setNotes] = useState("");
-  const [reason, setReason] = useState("");
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -53,7 +52,6 @@ export function TeamLeadHandoverDialog({
     return leads.filter((lead) => `${lead.name} ${lead.email}`.toLowerCase().includes(needle));
   }, [leads, query]);
 
-  const needsOverride = candidates.some((row) => selected.includes(row.traineeId) && !row.eligible);
   const alreadyActive = candidates.filter((row) => selected.includes(row.traineeId) && row.activeHandover);
   const reassigning = alreadyActive.length > 0 && alreadyActive.length === selected.length && user?.role === "SUPER_ADMIN";
 
@@ -83,7 +81,6 @@ export function TeamLeadHandoverDialog({
           batchId,
           teamLeadId,
           notes,
-          overrideReason: needsOverride ? reason : undefined,
         });
         onDone(
           `Handed ${payload.handedOver} trainee${payload.handedOver === 1 ? "" : "s"} to ${lead?.teamName ?? "the Team Lead"}.${
@@ -108,6 +105,7 @@ export function TeamLeadHandoverDialog({
               <input
                 type="checkbox"
                 checked={selected.includes(row.traineeId)}
+                disabled={!row.eligible && !row.activeHandover}
                 onChange={(event) =>
                   setSelected((current) =>
                     event.target.checked ? [...current, row.traineeId] : current.filter((id) => id !== row.traineeId),
@@ -129,9 +127,6 @@ export function TeamLeadHandoverDialog({
           ))}
         </select>
         <textarea value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Notes (optional)" className="w-full rounded-xl border px-3 py-2 text-sm" rows={3} />
-        {needsOverride && user?.role === "SUPER_ADMIN" ? (
-          <textarea value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Override reason (required)" className="w-full rounded-xl border px-3 py-2 text-sm" rows={2} />
-        ) : null}
         {alreadyActive.length > 0 ? (
           <div className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
             <p className="font-medium">Already handed over</p>
@@ -149,8 +144,8 @@ export function TeamLeadHandoverDialog({
             )}
           </div>
         ) : null}
-        {needsOverride && user?.role !== "SUPER_ADMIN" ? (
-          <p className="text-sm text-amber-700">Only a Super Admin can hand over a trainee who has not finished every course. Uncheck those people or ask a Super Admin.</p>
+        {selected.some((id) => candidates.some((row) => row.traineeId === id && !row.eligible && !row.activeHandover)) ? (
+          <p className="text-sm text-amber-700">Only trainees who have passed every course can be handed over.</p>
         ) : null}
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
         <div className="flex justify-end gap-2">
@@ -162,7 +157,7 @@ export function TeamLeadHandoverDialog({
               busy ||
               !teamLeadId ||
               selected.length === 0 ||
-              (needsOverride && user?.role === "SUPER_ADMIN" && reason.trim().length < 8) ||
+              selected.some((id) => candidates.some((row) => row.traineeId === id && !row.eligible && !row.activeHandover)) ||
               (alreadyActive.length > 0 && user?.role !== "SUPER_ADMIN")
             }
             onClick={() => void submit()}

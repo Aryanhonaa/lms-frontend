@@ -1,41 +1,45 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
-import { LoginLogo } from "@/components/learn-lab-logo";
-import { LoginForm } from "@/features/auth/login-form";
+import { useEffect, useState } from "react";
+import { LoginScreen } from "@/features/auth/login-screen";
+import styles from "@/features/auth/login-screen.module.css";
+import { ApiClientError } from "@/lib/api/client";
 import { getDashboardPath } from "@/lib/auth/dashboard-path";
 import { useAuth } from "@/providers/auth-provider";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, login } = useAuth();
+  const [keepForm, setKeepForm] = useState(false);
 
   useEffect(() => {
-    if (!isLoading && user) {
+    if (!isLoading && user && !keepForm) {
       router.replace(getDashboardPath(user.role));
     }
-  }, [isLoading, router, user]);
+  }, [isLoading, keepForm, router, user]);
 
-  if (isLoading || user) {
-    return <p className="px-8 py-16 text-center text-sm text-stone-500">Loading…</p>;
+  async function onSubmit(values: { email: string; password: string }) {
+    try {
+      const signedIn = await login(values.email, values.password);
+      setKeepForm(true);
+      window.setTimeout(() => {
+        router.replace(getDashboardPath(signedIn.role));
+      }, 700);
+    } catch (error) {
+      if (error instanceof ApiClientError && error.status === 401) {
+        throw new Error("Invalid email or password");
+      }
+      if (error instanceof ApiClientError && error.status >= 500) {
+        throw new Error("The server could not sign you in. This is not a wrong password. Try again in a moment.");
+      }
+      throw new Error("Unable to reach the server. Check your connection and try again.");
+    }
   }
 
+  if ((isLoading || user) && !keepForm) {
+    return <div className={styles.boot} />;
+  }
 
-
-  
-
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center px-6 py-12">
-      <div className="flex w-full max-w-md flex-col items-center text-center">
-        <LoginLogo width={240} />
-
-       
-
-        <div className="mt-8 w-full rounded-3xl bg-white px-6 py-8 text-left ring-1 ring-stone-200/80 md:px-8">
-          <LoginForm />
-        </div>
-      </div>
-    </div>
-  );
+  return <LoginScreen onSubmit={onSubmit} />;
 }
