@@ -2,7 +2,6 @@
 
 import {
   CheckCircle2,
-  ChevronRight,
   CircleDashed,
   Clock3,
   Eye,
@@ -13,6 +12,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { ErrorState, LoadingState } from "@/components/ui/empty-state";
+import { ScopeSelect } from "@/components/ui/scope-select";
 import { UserAvatar } from "@/components/user-avatar";
 import { getBatchTracker } from "@/lib/api/batch-tracker";
 import {
@@ -22,7 +22,7 @@ import {
 } from "@/lib/api/assessments";
 import { ApiClientError } from "@/lib/api/client";
 import { ReleaseAnswersDialog } from "@/features/assessments/release-answers-dialog";
-import { cardClass, fieldClass, primaryButtonClass, secondaryButtonClass } from "@/lib/ui/form-classes";
+import { cardClass, primaryButtonClass, secondaryButtonClass } from "@/lib/ui/form-classes";
 import type { TrackerBatch } from "@/types/batch-tracker";
 import type {
   TrainerAssessmentDetail,
@@ -62,21 +62,6 @@ function statusFor(row: TrainerAssessmentRosterRow): {
     return { label: "Submitted · needs grading", className: "bg-amber-50 text-amber-800 ring-1 ring-amber-200" };
   }
   return { label: "Completed", className: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200" };
-}
-
-function StepLabel({ number, label, active }: { number: number; label: string; active: boolean }) {
-  return (
-    <span className={`inline-flex items-center gap-2 text-xs font-semibold ${active ? "text-violet-700" : "text-slate-400"}`}>
-      <span
-        className={`flex h-6 w-6 items-center justify-center rounded-full ${
-          active ? "bg-violet-600 text-white" : "bg-slate-100 text-slate-500"
-        }`}
-      >
-        {number}
-      </span>
-      {label}
-    </span>
-  );
 }
 
 export function AnswerVisibilityManager() {
@@ -220,6 +205,35 @@ export function AnswerVisibilityManager() {
   const waiting = (detail?.roster.length ?? 0) - submitted;
   const graded = detail?.roster.filter((row) => isSubmitted(row) && !row.latest?.needsReview).length ?? 0;
 
+  const batchOptions = useMemo(
+    () =>
+      (batches ?? []).map((batch) => ({
+        id: batch.id,
+        title: batch.name,
+        subtitle: batch.code || undefined,
+        meta: batch.program?.title,
+      })),
+    [batches],
+  );
+  const courseOptions = useMemo(
+    () =>
+      courses.map((course) => ({
+        id: course.id,
+        title: course.title,
+      })),
+    [courses],
+  );
+  const quizOptions = useMemo(
+    () =>
+      (assessments ?? []).map((assessment) => ({
+        id: assessment.id,
+        title: assessment.title,
+        subtitle: assessment.location,
+        badge: assessment.kind === "EXAM" ? "Exam" : assessment.kind === "QUIZ" ? "Quiz" : undefined,
+      })),
+    [assessments],
+  );
+
   return (
     <div className="flex flex-col gap-5">
       <section className={`${cardClass} overflow-hidden`}>
@@ -238,71 +252,57 @@ export function AnswerVisibilityManager() {
           </div>
         </div>
 
-        <div className="grid gap-4 px-5 py-5 lg:grid-cols-[1fr_auto_1fr_auto_1fr] lg:items-end">
-          <label className="block">
-            <StepLabel number={1} label="Batch" active />
-            <select
-              className={`${fieldClass} mt-2`}
-              value={batchId}
-              onChange={(event) => chooseBatch(event.target.value)}
-            >
-              <option value="">Select a batch</option>
-              {(batches ?? []).map((batch) => (
-                <option key={batch.id} value={batch.id}>
-                  {batch.code ? `${batch.code} · ` : ""}
-                  {batch.name}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <ChevronRight className="mb-3 hidden h-5 w-5 text-slate-300 lg:block" />
-
-          <label className="block">
-            <StepLabel number={2} label="Course" active={Boolean(batchId)} />
-            <select
-              className={`${fieldClass} mt-2`}
-              value={programId}
-              disabled={!batchId}
-              onChange={(event) => {
-                setProgramId(event.target.value);
-                setQuizId("");
-                setAssessments(null);
-                setDetail(null);
-              }}
-            >
-              <option value="">{batchId ? "Select a course" : "Select a batch first"}</option>
-              {courses.map((course) => (
-                <option key={course.id} value={course.id}>
-                  {course.title}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <ChevronRight className="mb-3 hidden h-5 w-5 text-slate-300 lg:block" />
-
-          <label className="block">
-            <StepLabel number={3} label="Quiz or exam" active={Boolean(programId)} />
-            <select
-              className={`${fieldClass} mt-2`}
-              value={quizId}
-              disabled={!programId || assessments === null}
-              onChange={(event) => {
-                setQuizId(event.target.value);
-                setDetail(null);
-              }}
-            >
-              <option value="">
-                {!programId ? "Select a course first" : assessments === null ? "Loading quizzes…" : "Select a quiz"}
-              </option>
-              {(assessments ?? []).map((assessment) => (
-                <option key={assessment.id} value={assessment.id}>
-                  {assessment.title} · {assessment.location}
-                </option>
-              ))}
-            </select>
-          </label>
+        <div className="grid gap-3 px-5 py-5 lg:grid-cols-3">
+          <ScopeSelect
+            label="Batch"
+            placeholder={batches?.length ? "Choose batch" : "No batches available"}
+            value={batchId}
+            options={batchOptions}
+            disabled={!batches?.length}
+            loading={batches === null}
+            searchPlaceholder="Search batches…"
+            emptyLabel={batches?.length ? "No batches match" : "No batches available"}
+            onChange={chooseBatch}
+          />
+          <ScopeSelect
+            label="Course"
+            placeholder={
+              !batchId ? "Choose a batch first" : courses.length ? "Choose course" : "No courses in this batch"
+            }
+            value={programId}
+            options={courseOptions}
+            disabled={!batchId || !courses.length}
+            searchPlaceholder="Search courses…"
+            emptyLabel={courses.length ? "No courses match" : "No courses in this batch"}
+            onChange={(id) => {
+              setProgramId(id);
+              setQuizId("");
+              setAssessments(null);
+              setDetail(null);
+            }}
+          />
+          <ScopeSelect
+            label="Quiz or exam"
+            placeholder={
+              !programId
+                ? "Choose a course first"
+                : assessments === null
+                  ? "Loading quizzes…"
+                  : assessments.length
+                    ? "Choose quiz"
+                    : "No quizzes in this course"
+            }
+            value={quizId}
+            options={quizOptions}
+            disabled={!programId || assessments === null || assessments.length === 0}
+            loading={Boolean(programId) && assessments === null}
+            searchPlaceholder="Search quizzes…"
+            emptyLabel={assessments?.length ? "No quizzes match" : "No quizzes in this course"}
+            onChange={(id) => {
+              setQuizId(id);
+              setDetail(null);
+            }}
+          />
         </div>
       </section>
 

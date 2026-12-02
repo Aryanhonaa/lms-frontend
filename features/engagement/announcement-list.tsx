@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { AnnouncementItem } from "@/types/engagement";
 
 function formatWhen(value: string): string {
@@ -36,13 +37,23 @@ export function AnnouncementList({
       {announcements.map((item) => (
         <li key={item.id} className="px-5 py-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 className="text-sm font-medium text-slate-900">{item.title}</h3>
+            <h3 className="text-sm font-semibold text-slate-900">{item.title}</h3>
             <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">{audienceLabel(item)}</p>
           </div>
-          {item.batch && item.program ? (
-            <p className="mt-1 text-xs text-slate-500">{item.program.title}</p>
+          {item.batch || item.program ? (
+            <p className="mt-1 text-xs text-slate-500">
+              {[item.batch?.name, item.program?.title].filter(Boolean).join(" · ")}
+            </p>
           ) : null}
-          <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{item.body}</p>
+          <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{item.body}</p>
+          {item.actionHref ? (
+            <Link
+              href={item.actionHref}
+              className="mt-3 inline-flex text-sm font-medium text-violet-700 hover:text-violet-800"
+            >
+              Open related work →
+            </Link>
+          ) : null}
           {item.audience === "TRAINEES_SELECTED" && item.recipients.length > 0 ? (
             <p className="mt-2 text-xs text-slate-500">To {item.recipients.map((person) => person.name).join(", ")}</p>
           ) : null}

@@ -151,14 +151,28 @@ export function AssessmentTaker({
   }
 
   const openAnswerReview = useCallback(async () => {
-    const latestClosed = [...catalog.attempts].reverse().find((row) => row.status !== "IN_PROGRESS");
+    const latestClosed = [...catalog.attempts]
+      .filter((row) => row.status !== "IN_PROGRESS")
+      .sort((left, right) => {
+        const leftAt = left.submittedAt ? new Date(left.submittedAt).getTime() : 0;
+        const rightAt = right.submittedAt ? new Date(right.submittedAt).getTime() : 0;
+        return rightAt - leftAt;
+      })[0];
     if (!latestClosed) {
+      setError("No submitted attempt is available to review yet.");
       return;
     }
     setBusy(true);
     setError(null);
     try {
       const payload = await getAssessmentAttempt(latestClosed.id);
+      if (!payload.attempt.answersVisible) {
+        setError(
+          "Answer review is not available for this batch yet. Ask your trainer to release answers for the batch you took this quiz in.",
+        );
+        setAttempt(null);
+        return;
+      }
       setAttempt(payload.attempt);
       setConfirming(false);
       setGateOpen(false);
@@ -169,15 +183,22 @@ export function AssessmentTaker({
     }
   }, [catalog.attempts]);
 
-  const reviewAvailable = Boolean(catalog.assessment.answersVisible) && catalog.attempts.some((row) => row.status !== "IN_PROGRESS");
+  const reviewAvailable =
+    Boolean(catalog.assessment.answersVisible) &&
+    catalog.attempts.some((row) => row.status !== "IN_PROGRESS");
 
   useEffect(() => {
-    if (!autoOpenReview || !reviewAvailable || autoOpenedReviewRef.current) {
+    if (!autoOpenReview || autoOpenedReviewRef.current) {
+      return;
+    }
+    // Always try when the dashboard/notification sent review=answers, even if the
+    // catalog flag lagged — openAnswerReview reports a clear error if still hidden.
+    if (!catalog.attempts.some((row) => row.status !== "IN_PROGRESS")) {
       return;
     }
     autoOpenedReviewRef.current = true;
     void openAnswerReview();
-  }, [autoOpenReview, openAnswerReview, reviewAvailable]);
+  }, [autoOpenReview, catalog.attempts, openAnswerReview]);
 
   function selectOption(questionId: string, optionId: string) {
     setAnswers((currentAnswers) => ({ ...currentAnswers, [questionId]: optionId }));

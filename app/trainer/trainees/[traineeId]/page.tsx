@@ -161,40 +161,47 @@ function TraineeDetail() {
       {!view && !error ? <LoadingState label="Loading trainee..." /> : null}
       {view && active ? (
         <div className="space-y-6">
-          <section className="overflow-hidden rounded-2xl bg-violet-50/80 ring-1 ring-violet-100">
-            <div className="flex items-center gap-3 px-5 py-4">
-              <UserAvatar name={view.trainee.name} size="row" />
-              <div className="min-w-0">
-                <p className="truncate text-sm text-slate-700">{view.trainee.email}</p>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  {batchList.length} {batchList.length === 1 ? "batch" : "batches"}
-                </p>
+          <section className="rounded-2xl bg-white ring-1 ring-slate-950/5">
+            <div className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 items-center gap-3">
+                <UserAvatar name={view.trainee.name} size="row" />
+                <div className="min-w-0">
+                  <p className="truncate font-semibold text-slate-900">{view.trainee.name}</p>
+                  <p className="truncate text-sm text-slate-500">{view.trainee.email}</p>
+                </div>
               </div>
-            </div>
-            <div className="border-t border-violet-100/80 bg-white/70 px-5 py-4">
-              <div className="max-w-md">
-                <ScopeSelect
-                  label="Batch"
-                  placeholder="Choose batch"
-                  value={active.swotBatchId}
-                  options={batchList.map((family) => {
-                    const sharedName = batchList.filter((row) => row.name === family.name).length > 1;
-                    return {
-                      id: family.swotBatchId,
-                      title: family.name,
-                      subtitle: `${family.courses.length} course${family.courses.length === 1 ? "" : "s"}`,
-                      meta: sharedName
-                        ? family.courses.length === 1
-                          ? family.courses[0]?.programTitle
-                          : undefined
-                        : undefined,
-                    };
-                  })}
-                  disabled={batchList.length <= 1}
-                  searchPlaceholder="Search batches…"
-                  emptyLabel="No batches match"
-                  onChange={setBatchId}
-                />
+              <div className="w-full min-w-0 sm:max-w-sm">
+                {batchList.length <= 1 ? (
+                  <div>
+                    <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">Batch</p>
+                    <p className="mt-1.5 text-base font-semibold text-slate-900">{active.name}</p>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      {active.courses.length} course{active.courses.length === 1 ? "" : "s"}
+                    </p>
+                  </div>
+                ) : (
+                  <ScopeSelect
+                    label="Batch"
+                    placeholder="Choose batch"
+                    value={active.swotBatchId}
+                    options={batchList.map((family) => {
+                      const sharedName = batchList.filter((row) => row.name === family.name).length > 1;
+                      return {
+                        id: family.swotBatchId,
+                        title: family.name,
+                        subtitle: `${family.courses.length} course${family.courses.length === 1 ? "" : "s"}`,
+                        meta: sharedName
+                          ? family.courses.length === 1
+                            ? family.courses[0]?.programTitle
+                            : undefined
+                          : undefined,
+                      };
+                    })}
+                    searchPlaceholder="Search batches…"
+                    emptyLabel="No batches match"
+                    onChange={setBatchId}
+                  />
+                )}
               </div>
             </div>
           </section>

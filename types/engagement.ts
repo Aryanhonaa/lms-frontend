@@ -106,6 +106,7 @@ export type AnnouncementItem = {
   id: string;
   title: string;
   body: string;
+  actionHref?: string | null;
   audience: AnnouncementAudience;
   program: { id: string; title: string } | null;
   batch: { id: string; name: string } | null;

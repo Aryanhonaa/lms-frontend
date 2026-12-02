@@ -61,6 +61,7 @@ export type TraineePendingAssignment = {
   status: string;
   isLate: boolean;
   href: string;
+  source?: "COURSE" | "TRAINER";
 };
 
 export type TraineeDashboardAnnouncement = {
@@ -69,6 +70,8 @@ export type TraineeDashboardAnnouncement = {
   body: string;
   audience: string;
   programTitle: string | null;
+  batchName?: string | null;
+  createdByName?: string | null;
   createdAt: string;
   href: string;
 };

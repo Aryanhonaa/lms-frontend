@@ -108,7 +108,7 @@ export function NotificationBell({ role, allHref }: { role: "trainee" | "trainer
         ) : null}
       </button>
       {open ? (
-        <div className="absolute right-0 z-30 mt-2 w-80 overflow-hidden rounded-2xl bg-white shadow-xl ring-1 ring-slate-950/5">
+        <div className="absolute right-0 z-30 mt-2 w-[22rem] overflow-hidden rounded-2xl bg-white shadow-xl ring-1 ring-slate-950/5 sm:w-96">
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
             <p className="text-sm font-medium text-slate-900">Notifications</p>
             <Link href={allHref} className="text-xs font-medium text-violet-700 hover:text-violet-800" onClick={() => setOpen(false)}>
@@ -121,21 +121,24 @@ export function NotificationBell({ role, allHref }: { role: "trainee" | "trainer
             <p className="px-4 py-6 text-sm text-slate-500">You&apos;re all caught up. New announcements will show up here.</p>
           ) : null}
           {!error && items && items.length > 0 ? (
-            <ul className="max-h-80 overflow-y-auto">
+            <ul className="max-h-[28rem] overflow-y-auto">
               {items.map((item) => (
                 <li key={item.id}>
                   <Link
                     href={item.href}
-                    className={`flex items-start gap-3 px-4 py-3 transition duration-150 hover:bg-slate-50 ${item.read ? "" : "bg-violet-50/70"}`}
+                    className={`flex items-start gap-3 px-4 py-3.5 transition duration-150 hover:bg-slate-50 ${item.read ? "" : "bg-violet-50/70"}`}
                     onClick={() => setOpen(false)}
                   >
                     <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-violet-100 text-violet-700">
                       <Megaphone className="h-4 w-4" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium text-slate-900">{item.title}</span>
-                      <span className="mt-0.5 line-clamp-2 block text-xs text-slate-500">{item.body}</span>
-                      <span className="mt-1 block text-xs text-slate-400">{notificationMeta(item)}</span>
+                      <span className="block text-sm font-semibold leading-5 text-slate-900">{item.title}</span>
+                      <span className="mt-1 block whitespace-pre-line text-xs leading-5 text-slate-600 line-clamp-4">
+                        {item.body}
+                      </span>
+                      <span className="mt-1.5 block text-[11px] text-slate-400">{notificationMeta(item)}</span>
+                      <span className="mt-1 block text-xs font-medium text-violet-700">Open →</span>
                     </span>
                   </Link>
                 </li>

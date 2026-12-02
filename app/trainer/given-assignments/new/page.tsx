@@ -26,7 +26,7 @@ const SUBMISSION_TYPES: Array<{
   icon: typeof FileText;
 }> = [
   { id: "TEXT", title: "Text", hint: "Written response", icon: FileText },
-  { id: "FILE", title: "File link", hint: "Upload / link a file", icon: Paperclip },
+  { id: "FILE", title: "Document", hint: "PDF, Word, images", icon: Paperclip },
   { id: "LINK", title: "Link", hint: "URL submission", icon: Link2 },
   { id: "ANY", title: "Any", hint: "Text, file, or link", icon: Plus },
 ];
@@ -57,8 +57,51 @@ function NewGivenAssignmentForm() {
   const [attachmentLabel, setAttachmentLabel] = useState("");
   const [attachmentUrl, setAttachmentUrl] = useState("");
   const [attachments, setAttachments] = useState<Array<{ label: string; url: string }>>([]);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  function looksLikeUrl(value: string) {
+    const trimmed = value.trim();
+    if (!trimmed) return false;
+    if (/^https?:\/\//i.test(trimmed)) return true;
+    if (/^[a-z0-9.-]+\.[a-z]{2,}([/:?#].*)?$/i.test(trimmed)) return true;
+    return false;
+  }
+
+  function addReferenceLink() {
+    const urlInput = attachmentUrl.trim();
+    const labelInput = attachmentLabel.trim();
+    // If the URL field is empty but a link was pasted into Label, treat that as the URL.
+    const rawUrl = urlInput || (looksLikeUrl(labelInput) ? labelInput : "");
+    const explicitLabel = urlInput ? labelInput : looksLikeUrl(labelInput) ? "" : labelInput;
+
+    if (!rawUrl) {
+      setAttachmentError("Paste a URL first.");
+      return;
+    }
+    let normalized = rawUrl;
+    if (!/^https?:\/\//i.test(normalized)) {
+      normalized = `https://${normalized}`;
+    }
+    try {
+      const parsed = new URL(normalized);
+      const label =
+        explicitLabel ||
+        parsed.hostname.replace(/^www\./i, "") ||
+        "Reference link";
+      if (attachments.some((item) => item.url === parsed.toString())) {
+        setAttachmentError("That link is already added.");
+        return;
+      }
+      setAttachments((current) => [...current, { label, url: parsed.toString() }]);
+      setAttachmentLabel("");
+      setAttachmentUrl("");
+      setAttachmentError(null);
+    } catch {
+      setAttachmentError("Enter a valid URL, like https://…");
+    }
+  }
 
   useEffect(() => {
     listTrainerPrograms()
@@ -432,36 +475,42 @@ function NewGivenAssignmentForm() {
 
         <section className={`${sectionClass} bg-white ring-1 ring-slate-950/5`}>
           <p className={labelClass}>Reference links</p>
-          <p className="mt-1 text-xs text-slate-500">Optional resources trainees can open while working.</p>
+          <p className="mt-1 text-xs text-slate-500">
+            Optional resources trainees can open while working. Paste a URL and click Add — label is optional.
+          </p>
           <div className="mt-3 flex flex-col gap-2 sm:flex-row">
             <input
-              className={fieldClass}
-              placeholder="Label"
-              value={attachmentLabel}
-              onChange={(event) => setAttachmentLabel(event.target.value)}
+              className={`${fieldClass} sm:flex-1`}
+              placeholder="https://…"
+              value={attachmentUrl}
+              onChange={(event) => {
+                setAttachmentUrl(event.target.value);
+                if (attachmentError) setAttachmentError(null);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  addReferenceLink();
+                }
+              }}
             />
             <input
-              className={`${fieldClass} sm:flex-1`}
-              placeholder="https://"
-              value={attachmentUrl}
-              onChange={(event) => setAttachmentUrl(event.target.value)}
-            />
-            <button
-              type="button"
-              className={secondaryButtonClass}
-              onClick={() => {
-                if (!attachmentLabel.trim() || !attachmentUrl.trim()) return;
-                setAttachments((current) => [
-                  ...current,
-                  { label: attachmentLabel.trim(), url: attachmentUrl.trim() },
-                ]);
-                setAttachmentLabel("");
-                setAttachmentUrl("");
+              className={fieldClass}
+              placeholder="Label (optional)"
+              value={attachmentLabel}
+              onChange={(event) => setAttachmentLabel(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  addReferenceLink();
+                }
               }}
-            >
+            />
+            <button type="button" className={secondaryButtonClass} onClick={addReferenceLink}>
               Add
             </button>
           </div>
+          {attachmentError ? <p className="mt-2 text-xs text-red-600">{attachmentError}</p> : null}
           {attachments.length > 0 ? (
             <ul className="mt-3 space-y-1.5">
               {attachments.map((item, index) => (

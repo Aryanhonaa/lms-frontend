@@ -148,7 +148,8 @@ export default function TrainerGradingPage() {
         <div className="mb-6">
           <h1 className="font-[family-name:var(--font-display)] text-[2.375rem] leading-none tracking-tight">Grading</h1>
           <p className="mt-2 max-w-xl text-sm leading-6 text-[#6d6785]">
-            Review written quiz answers, score them, and send feedback. Assignments are reviewed under Assignments.
+            Review written quiz and exam answers, score them, and send feedback. Trainer-given assignments are reviewed
+            under Assignments.
           </p>
         </div>
 

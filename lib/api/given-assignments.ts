@@ -1,4 +1,5 @@
-import { apiClient } from "@/lib/api/client";
+import { apiClient, ApiClientError } from "@/lib/api/client";
+import { getApiBaseUrl } from "@/lib/env";
 import type {
   GivenAssignmentDetail,
   GivenAssignmentListItem,
@@ -8,6 +9,81 @@ import type {
   TraineeGivenAssignment,
   TraineeGivenDetail,
 } from "@/types/given-assignment";
+
+export function givenFileOpenUrl(role: "trainee" | "trainer" | "admin", assignmentId: string, fileRef: string) {
+  if (fileRef.startsWith("storage:")) {
+    return `${getApiBaseUrl()}/${role}/given-assignments/${assignmentId}/files?ref=${encodeURIComponent(fileRef)}`;
+  }
+  return fileRef;
+}
+
+export function givenFileLabel(fileRef: string) {
+  if (fileRef.startsWith("storage:")) {
+    const raw = fileRef.slice("storage:".length);
+    const pipe = raw.indexOf("|");
+    if (pipe >= 0) {
+      try {
+        return decodeURIComponent(raw.slice(pipe + 1)) || "Uploaded file";
+      } catch {
+        return raw.slice(pipe + 1) || "Uploaded file";
+      }
+    }
+    return raw.split("/").pop() || "Uploaded file";
+  }
+  try {
+    const parsed = new URL(fileRef);
+    return parsed.pathname.split("/").filter(Boolean).pop() || fileRef;
+  } catch {
+    return fileRef;
+  }
+}
+
+export function uploadMyGivenAssignmentFile(
+  assignmentId: string,
+  file: File,
+  onProgress?: (percent: number) => void,
+): { promise: Promise<{ url: string; fileName: string }>; cancel: () => void } {
+  const xhr = new XMLHttpRequest();
+  const promise = new Promise<{ url: string; fileName: string }>((resolve, reject) => {
+    xhr.open("POST", `${getApiBaseUrl()}/trainee/given-assignments/${assignmentId}/files`);
+    xhr.withCredentials = true;
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && onProgress) {
+        onProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+    xhr.onload = () => {
+      try {
+        const payload = JSON.parse(xhr.responseText) as {
+          success: boolean;
+          data?: { file: { url: string; fileName: string } };
+          error?: { message: string; code: string };
+        };
+        if (xhr.status >= 200 && xhr.status < 300 && payload.success && payload.data?.file) {
+          resolve(payload.data.file);
+          return;
+        }
+        reject(
+          new ApiClientError(
+            xhr.status,
+            payload.error?.message ?? "Unable to upload the file.",
+            payload.error?.code ?? "REQUEST_FAILED",
+          ),
+        );
+      } catch {
+        reject(new ApiClientError(xhr.status, "Unable to upload the file.", "REQUEST_FAILED"));
+      }
+    };
+    xhr.onerror = () =>
+      reject(new ApiClientError(0, "Network problem while uploading. Please try again.", "NETWORK_ERROR"));
+    xhr.onabort = () => reject(new ApiClientError(0, "Upload cancelled.", "UPLOAD_CANCELLED"));
+    const body = new FormData();
+    body.append("file", file);
+    xhr.send(body);
+  });
+
+  return { promise, cancel: () => xhr.abort() };
+}
 
 export type CreateGivenAssignmentInput = {
   title: string;
@@ -79,6 +155,18 @@ export type GivenReviewSubmission = {
 export function listGivenReviewQueue(status: "SUBMITTED" | "GRADED" = "SUBMITTED") {
   const query = status === "GRADED" ? "?status=GRADED" : "";
   return apiClient<{ submissions: GivenReviewSubmission[]; total: number; gradedThisWeek: number }>(`/trainer/given-assignments/review${query}`);
+}
+
+export function getGivenPendingCount() {
+  return apiClient<{ pending: number }>("/trainer/given-assignments/pending-count");
+}
+
+export const ASSIGNMENTS_CHANGED_EVENT = "lms:assignments-changed";
+
+export function notifyAssignmentsChanged() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(ASSIGNMENTS_CHANGED_EVENT));
+  }
 }
 
 export function listMyGivenAssignments() {

@@ -119,6 +119,31 @@ export async function listTrainerAssignments(
   );
 }
 
+export type CourseReviewSubmission = {
+  id: string;
+  assignmentId: string;
+  title: string;
+  maxScore: number;
+  programId: string;
+  programTitle: string;
+  location: string;
+  batch: { id: string; name: string } | null;
+  trainee: { id: string; name: string; email: string; avatarUrl?: string | null };
+  submittedAt: string;
+  isLate: boolean;
+  status: string;
+  source: "COURSE";
+  href: string;
+};
+
+export function listCourseAssignmentReviewQueue() {
+  return apiClient<{ submissions: CourseReviewSubmission[]; total: number }>("/trainer/assignments/review");
+}
+
+export function getCourseAssignmentPendingCount() {
+  return apiClient<{ pending: number }>("/trainer/assignments/pending-count");
+}
+
 export async function getTrainerAssignment(
   id: string,
   scope?: TrainerWorkScope,

@@ -3,19 +3,30 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock3,
   ExternalLink,
   FileText,
   Link2,
+  Maximize2,
+  Minimize2,
   Paperclip,
   UserRound,
 } from "lucide-react";
 import { useParams } from "next/navigation";
 import { TrainerShell } from "@/components/trainer-shell";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/empty-state";
-import { getGivenAssignment, gradeGivenSubmission } from "@/lib/api/given-assignments";
+import {
+  getGivenAssignment,
+  givenFileLabel,
+  givenFileOpenUrl,
+  gradeGivenSubmission,
+  notifyAssignmentsChanged,
+} from "@/lib/api/given-assignments";
 import { ApiClientError } from "@/lib/api/client";
 import { formatKathmandu } from "@/lib/assignments/given-time";
+import { ScoreInput } from "@/components/ui/score-input";
 import { fieldClass, primaryButtonClass, secondaryButtonClass } from "@/lib/ui/form-classes";
 import { useAuth } from "@/providers/auth-provider";
 import type { GivenAssignmentDetail, GivenTraineeRow } from "@/types/given-assignment";
@@ -43,6 +54,8 @@ export default function GivenAssignmentDetailPage() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [editingGrade, setEditingGrade] = useState(false);
+  const [traineesCollapsed, setTraineesCollapsed] = useState(false);
+  const [answerMaximized, setAnswerMaximized] = useState(false);
 
   useEffect(() => {
     getGivenAssignment(params.id)
@@ -55,11 +68,15 @@ export default function GivenAssignmentDetailPage() {
       );
   }, [params.id]);
 
+  useEffect(() => {
+    setAnswerMaximized(false);
+  }, [activeId]);
+
   const counts = useMemo(() => {
     const trainees = detail?.trainees ?? [];
     return {
       assigned: trainees.length,
-      waiting: trainees.filter((row) => row.state === "SUBMITTED" || row.state === "LATE").length,
+      waiting: trainees.filter((row) => row.state === "SUBMITTED").length,
       graded: trainees.filter((row) => row.state === "GRADED").length,
       notSubmitted: trainees.filter((row) => row.state === "NOT_SUBMITTED").length,
     };
@@ -83,7 +100,7 @@ export default function GivenAssignmentDetailPage() {
 
   const active =
     detail?.trainees.find((row) => row.trainee.id === activeId) ??
-    detail?.trainees.find((row) => row.state === "SUBMITTED" || row.state === "LATE") ??
+    detail?.trainees.find((row) => row.state === "SUBMITTED") ??
     detail?.trainees[0] ??
     null;
 
@@ -99,20 +116,6 @@ export default function GivenAssignmentDetailPage() {
       setEditingGrade(false);
     }
   }, [active?.trainee.id, active?.submission?.id, active?.submission?.status]);
-
-  function setMarksValue(raw: string) {
-    const digits = raw.replace(/\D/g, "");
-    if (!digits) {
-      setMarks("");
-      return;
-    }
-    const max = detail?.assignment.maxMarks;
-    if (max !== null && max !== undefined && Number(digits) > max) {
-      setMarks(String(max));
-      return;
-    }
-    setMarks(digits);
-  }
 
   async function grade(advance: boolean) {
     if (!detail || !active?.submission) return;
@@ -130,13 +133,12 @@ export default function GivenAssignmentDetailPage() {
         feedback,
       });
       setDetail(next);
+      notifyAssignmentsChanged();
       setNotice("Grade saved.");
       setEditingGrade(false);
       if (advance) {
         const index = next.trainees.findIndex((row) => row.trainee.id === active.trainee.id);
-        const following = next.trainees
-          .slice(index + 1)
-          .find((row) => row.state === "SUBMITTED" || row.state === "LATE");
+        const following = next.trainees.slice(index + 1).find((row) => row.state === "SUBMITTED");
         setActiveId(following?.trainee.id ?? active.trainee.id);
       }
     } catch (err: unknown) {
@@ -255,62 +257,100 @@ export default function GivenAssignmentDetailPage() {
               description="Enroll trainees in the batch to collect submissions."
             />
           ) : (
-            <div className="grid gap-4 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
+            <div className="space-y-4">
               <aside className="overflow-hidden rounded-2xl bg-white ring-1 ring-slate-950/5">
-                <div className="border-b border-slate-100 px-4 py-3">
-                  <p className="text-sm font-semibold text-slate-900">Trainees</p>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    {visibleTrainees.length} shown
-                    {statusFilter !== "ALL" ? ` · ${STATUS_FILTERS.find((f) => f.id === statusFilter)?.label}` : ""}
-                  </p>
-                </div>
-                {visibleTrainees.length === 0 ? (
-                  <p className="px-4 py-8 text-center text-sm text-slate-500">No trainees in this filter.</p>
-                ) : (
-                  <ul className="max-h-[min(70vh,640px)] divide-y divide-slate-100 overflow-y-auto">
-                    {visibleTrainees.map((row) => {
-                      const selected = active?.trainee.id === row.trainee.id;
-                      const graded = row.state === "GRADED";
-                      return (
-                        <li key={row.trainee.id}>
-                          <button
-                            type="button"
-                            className={`flex w-full items-start gap-3 px-4 py-3.5 text-left transition ${
-                              selected ? "bg-violet-50" : "hover:bg-slate-50"
-                            }`}
-                            onClick={() => {
-                              setActiveId(row.trainee.id);
-                              setNotice(null);
-                            }}
-                          >
-                            <span
-                              className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
-                                graded ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"
+                <button
+                  type="button"
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-slate-50/80"
+                  aria-expanded={!traineesCollapsed}
+                  onClick={() => setTraineesCollapsed((value) => !value)}
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-900">Trainees</p>
+                    <p className="mt-0.5 truncate text-xs text-slate-500">
+                      {visibleTrainees.length} shown
+                      {statusFilter !== "ALL"
+                        ? ` · ${STATUS_FILTERS.find((f) => f.id === statusFilter)?.label}`
+                        : ""}
+                      {active ? ` · reviewing ${active.trainee.name}` : ""}
+                    </p>
+                  </div>
+                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+                    {traineesCollapsed ? (
+                      <>
+                        Show list
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      </>
+                    ) : (
+                      <>
+                        Hide list
+                        <ChevronUp className="h-3.5 w-3.5" />
+                      </>
+                    )}
+                  </span>
+                </button>
+
+                {!traineesCollapsed ? (
+                  visibleTrainees.length === 0 ? (
+                    <p className="border-t border-slate-100 px-4 py-8 text-center text-sm text-slate-500">
+                      No trainees in this filter.
+                    </p>
+                  ) : (
+                    <ul className="max-h-[min(42vh,360px)] divide-y divide-slate-100 overflow-y-auto border-t border-slate-100 sm:grid sm:max-h-none sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-3 xl:grid-cols-4">
+                      {visibleTrainees.map((row) => {
+                        const selected = active?.trainee.id === row.trainee.id;
+                        const graded = row.state === "GRADED";
+                        return (
+                          <li key={row.trainee.id} className="sm:border-b sm:border-slate-100">
+                            <button
+                              type="button"
+                              className={`flex w-full items-start gap-3 px-4 py-3 text-left transition ${
+                                selected ? "bg-violet-50" : "hover:bg-slate-50"
                               }`}
+                              onClick={() => {
+                                setActiveId(row.trainee.id);
+                                setNotice(null);
+                              }}
                             >
-                              {graded ? <CheckCircle2 className="h-4 w-4" /> : <UserRound className="h-4 w-4" />}
-                            </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate font-medium text-slate-900">{row.trainee.name}</span>
-                              <span className="mt-0.5 block truncate text-xs text-slate-500">{row.trainee.email}</span>
-                              {row.submission?.marks !== null && row.submission?.marks !== undefined ? (
-                                <span className="mt-1 block text-xs font-semibold tabular-nums text-slate-700">
-                                  {row.submission.marks}
-                                  {detail.assignment.maxMarks !== null ? `/${detail.assignment.maxMarks}` : ""}
+                              <span
+                                className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+                                  graded ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"
+                                }`}
+                              >
+                                {graded ? (
+                                  <CheckCircle2 className="h-4 w-4" />
+                                ) : (
+                                  <UserRound className="h-4 w-4" />
+                                )}
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate font-medium text-slate-900">
+                                  {row.trainee.name}
                                 </span>
-                              ) : null}
-                            </span>
-                            <span
-                              className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${statusTone(row)}`}
-                            >
-                              {labelFor(row)}
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
+                                <span className="mt-0.5 block truncate text-xs text-slate-500">
+                                  {row.trainee.email}
+                                </span>
+                                {row.submission?.marks !== null && row.submission?.marks !== undefined ? (
+                                  <span className="mt-1 block text-xs font-semibold tabular-nums text-slate-700">
+                                    {row.submission.marks}
+                                    {detail.assignment.maxMarks !== null
+                                      ? `/${detail.assignment.maxMarks}`
+                                      : ""}
+                                  </span>
+                                ) : null}
+                              </span>
+                              <span
+                                className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${statusTone(row)}`}
+                              >
+                                {labelFor(row)}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )
+                ) : null}
               </aside>
 
               <section className="rounded-2xl bg-white ring-1 ring-slate-950/5">
@@ -372,45 +412,40 @@ export default function GivenAssignmentDetailPage() {
 
                     <div className="space-y-5 px-5 py-5">
                       <div>
-                        <p className="mb-2 flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-500 uppercase">
-                          <FileText className="h-4 w-4" /> Answer
-                        </p>
-                        <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 text-sm leading-6 text-slate-800">
-                          {active.submission.text.trim() ? (
-                            <p className="whitespace-pre-wrap">{active.submission.text}</p>
-                          ) : (
-                            <p className="text-slate-500">No written response.</p>
-                          )}
-                        </div>
-                        {active.submission.linkUrl ? (
-                          <a
-                            className="mt-3 inline-flex items-center gap-2 break-all text-sm font-medium text-violet-800 underline-offset-2 hover:underline"
-                            href={active.submission.linkUrl}
-                            target="_blank"
-                            rel="noreferrer"
+                        <div className="mb-2 flex items-center justify-between gap-2">
+                          <p className="flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                            <FileText className="h-4 w-4" /> Answer
+                          </p>
+                          <button
+                            type="button"
+                            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                            onClick={() => setAnswerMaximized((value) => !value)}
                           >
-                            <Link2 className="h-4 w-4 shrink-0" />
-                            {active.submission.linkUrl}
-                          </a>
-                        ) : null}
-                        {(active.submission.fileUrls ?? []).length > 0 ? (
-                          <ul className="mt-3 space-y-2">
-                            {(active.submission.fileUrls ?? []).map((url) => (
-                              <li key={url}>
-                                <a
-                                  className="inline-flex items-center gap-2 break-all rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-violet-800 hover:bg-violet-50"
-                                  href={url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                >
-                                  <Paperclip className="h-4 w-4 shrink-0" />
-                                  {url}
-                                  <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                                </a>
-                              </li>
-                            ))}
-                          </ul>
-                        ) : null}
+                            {answerMaximized ? (
+                              <>
+                                <Minimize2 className="h-3.5 w-3.5" />
+                                Shrink
+                              </>
+                            ) : (
+                              <>
+                                <Maximize2 className="h-3.5 w-3.5" />
+                                Expand
+                              </>
+                            )}
+                          </button>
+                        </div>
+                        <div
+                          className={`overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/60 p-4 text-sm leading-6 text-slate-800 transition-[max-height] duration-200 ${
+                            answerMaximized ? "max-h-[min(70vh,720px)] min-h-80" : "max-h-48"
+                          }`}
+                        >
+                          <SubmissionAnswer
+                            assignmentId={detail.assignment.id}
+                            text={active.submission.text}
+                            linkUrl={active.submission.linkUrl}
+                            fileUrls={active.submission.fileUrls ?? []}
+                          />
+                        </div>
                       </div>
 
                       {active.submission.status === "GRADED" && !editingGrade ? (
@@ -450,63 +485,36 @@ export default function GivenAssignmentDetailPage() {
                           ) : null}
                         </div>
                       ) : (
-                        <div className="rounded-xl border border-slate-200 bg-white p-4">
-                          <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">Grade this work</p>
-                          <div className="mt-3 grid gap-4 sm:grid-cols-[auto_minmax(0,1fr)]">
-                            <label className="block text-sm font-semibold text-slate-900">
-                              Marks
-                              <span className="mt-1 flex items-center gap-2">
-                                <input
-                                  className={`${fieldClass} w-24`}
-                                  inputMode="numeric"
-                                  pattern="[0-9]*"
-                                  autoComplete="off"
-                                  aria-label={
-                                    detail.assignment.maxMarks === null
-                                      ? "Marks"
-                                      : `Marks out of ${detail.assignment.maxMarks}`
-                                  }
-                                  value={marks}
-                                  onChange={(event) => setMarksValue(event.target.value)}
-                                />
-                                {detail.assignment.maxMarks === null ? null : (
-                                  <span className="text-sm font-medium text-slate-600">
-                                    / {detail.assignment.maxMarks}
-                                  </span>
-                                )}
+                        <div className="rounded-xl border border-slate-200 bg-white p-5">
+                          <p className="text-sm font-semibold text-slate-900">Grade</p>
+                          <div className="mt-4 space-y-4">
+                            <ScoreInput
+                              label="Marks"
+                              value={marks}
+                              max={detail.assignment.maxMarks}
+                              disabled={busy}
+                              onChange={setMarks}
+                            />
+                            <label className="block">
+                              <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                                Feedback
                               </span>
-                              <span className="mt-1 block text-xs font-medium text-slate-500">
-                                {detail.assignment.maxMarks === null
-                                  ? "Whole numbers only."
-                                  : `Out of ${detail.assignment.maxMarks}. Whole numbers only.`}
-                              </span>
-                            </label>
-                            <label className="block text-sm font-semibold text-slate-900">
-                              Feedback
                               <textarea
-                                className={`${fieldClass} mt-1 min-h-24`}
+                                className={`${fieldClass} mt-2 min-h-28 resize-y`}
                                 placeholder="Optional notes for the trainee"
                                 value={feedback}
                                 onChange={(event) => setFeedback(event.target.value)}
                               />
                             </label>
                           </div>
-                          <div className="mt-4 flex flex-wrap gap-2">
+                          <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
                             <button
                               type="button"
                               className={primaryButtonClass}
                               disabled={busy || marks === ""}
-                              onClick={() => void grade(true)}
-                            >
-                              {busy ? "Saving…" : "Save & next"}
-                            </button>
-                            <button
-                              type="button"
-                              className={secondaryButtonClass}
-                              disabled={busy || marks === ""}
                               onClick={() => void grade(false)}
                             >
-                              Save
+                              {busy ? "Saving…" : "Save"}
                             </button>
                             {active.submission.status === "GRADED" ? (
                               <button
@@ -534,6 +542,57 @@ export default function GivenAssignmentDetailPage() {
         </div>
       ) : null}
     </TrainerShell>
+  );
+}
+
+function SubmissionAnswer({
+  assignmentId,
+  text,
+  linkUrl,
+  fileUrls,
+}: {
+  assignmentId: string;
+  text: string;
+  linkUrl: string;
+  fileUrls: string[];
+}) {
+  return (
+    <div className="space-y-3">
+      {text.trim() ? (
+        <p className="whitespace-pre-wrap">{text}</p>
+      ) : (
+        <p className="text-slate-500">No written response.</p>
+      )}
+      {linkUrl ? (
+        <a
+          className="inline-flex items-center gap-2 break-all font-medium text-violet-800 underline-offset-2 hover:underline"
+          href={linkUrl}
+          target="_blank"
+          rel="noreferrer"
+        >
+          <Link2 className="h-4 w-4 shrink-0" />
+          {linkUrl}
+        </a>
+      ) : null}
+      {fileUrls.length > 0 ? (
+        <ul className="space-y-2">
+          {fileUrls.map((url) => (
+            <li key={url}>
+              <a
+                className="inline-flex items-center gap-2 break-all rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-medium text-violet-800 hover:bg-violet-50"
+                href={givenFileOpenUrl("trainer", assignmentId, url)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <Paperclip className="h-4 w-4 shrink-0" />
+                {givenFileLabel(url)}
+                <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
   );
 }
 

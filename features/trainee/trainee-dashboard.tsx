@@ -103,8 +103,11 @@ function assignmentStatus(row: TraineePendingAssignment): { label: string; class
   if (row.status === "IN_PROGRESS") {
     return { label: "Draft", className: "bg-sky-50 text-sky-800" };
   }
-  if (row.status === "CHANGES_REQUESTED") {
+  if (row.status === "CHANGES_REQUESTED" || row.status === "RETURNED_FOR_CHANGES") {
     return { label: "Changes requested", className: "bg-amber-50 text-amber-800" };
+  }
+  if (row.source === "TRAINER" && row.status === "NOT_STARTED") {
+    return { label: "To do", className: "bg-violet-50 text-violet-800" };
   }
   return { label: "Pending", className: "bg-amber-50 text-amber-800" };
 }
@@ -213,6 +216,8 @@ function DashboardBody({ dashboard, onRetry }: { dashboard: TraineeDashboard; on
   const { statistics } = dashboard;
   const answerReviews = dashboard.answerReviews ?? [];
   const answerCount = statistics.answerReviews?.total ?? answerReviews.length;
+  const trainerAssignments = dashboard.pendingAssignments.filter((row) => row.source === "TRAINER");
+  const courseAssignments = dashboard.pendingAssignments.filter((row) => row.source !== "TRAINER");
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -230,6 +235,10 @@ function DashboardBody({ dashboard, onRetry }: { dashboard: TraineeDashboard; on
         />
       </div>
 
+      {trainerAssignments.length > 0 ? (
+        <NewAssignmentsCard rows={trainerAssignments} error={dashboard.errors.assignments} onRetry={onRetry} />
+      ) : null}
+
       {answerCount > 0 ? (
         <AnswerReviewsCard rows={answerReviews} error={dashboard.errors.answerReviews ?? null} onRetry={onRetry} />
       ) : null}
@@ -243,7 +252,7 @@ function DashboardBody({ dashboard, onRetry }: { dashboard: TraineeDashboard; on
       </div>
 
       <div className="grid gap-6 xl:grid-cols-5">
-        <AssignmentsCard rows={dashboard.pendingAssignments} error={dashboard.errors.assignments} onRetry={onRetry} />
+        <AssignmentsCard rows={courseAssignments} error={dashboard.errors.assignments} onRetry={onRetry} />
         <AnnouncementsCard rows={dashboard.announcements} error={dashboard.errors.announcements} onRetry={onRetry} />
       </div>
     </>
@@ -711,6 +720,72 @@ function kindLabel(kind: string) {
   return kind.replaceAll("_", " ").toLowerCase();
 }
 
+function NewAssignmentsCard({
+  rows,
+  error,
+  onRetry,
+}: {
+  rows: TraineePendingAssignment[];
+  error: string | null;
+  onRetry: () => void;
+}) {
+  return (
+    <section className={`${CARD} overflow-hidden`}>
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 bg-gradient-to-br from-violet-50/80 via-white to-fuchsia-50/40 px-5 py-4">
+        <div>
+          <p className="text-[11px] font-semibold tracking-wide text-violet-700 uppercase">Ready for you</p>
+          <h2 className="mt-1 text-base font-semibold text-slate-900">
+            {rows.length === 1 ? "New assignment from your trainer" : "New assignments from your trainer"}
+          </h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Open the work, follow the instructions, and submit when you&apos;re ready.
+          </p>
+        </div>
+        <Link href="/trainee/assignments" className="text-sm font-medium text-violet-700 hover:text-violet-800">
+          All assignments
+        </Link>
+      </div>
+      {error ? <SectionError message="Unable to load assignments." onRetry={onRetry} /> : null}
+      {!error ? (
+        <ul className="divide-y divide-slate-100">
+          {rows.map((row) => {
+            const status = assignmentStatus(row);
+            return (
+              <li key={`TRAINER:${row.id}`}>
+                <Link
+                  href={row.href}
+                  className="flex flex-col gap-3 px-5 py-4 transition duration-150 hover:bg-slate-50/80 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700">
+                        Trainer
+                      </span>
+                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${status.className}`}>
+                        {status.label}
+                      </span>
+                    </div>
+                    <p className="mt-2 font-semibold text-slate-900">{row.title}</p>
+                    <p className="mt-1 text-sm text-slate-500">
+                      {row.programTitle}
+                      {" · "}
+                      {formatDue(row.dueDate)}
+                    </p>
+                  </div>
+                  <span className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition duration-150 hover:bg-violet-700">
+                    <FileText className="h-4 w-4" />
+                    Open assignment
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
+
 function AnswerReviewsCard({
   rows,
   error,
@@ -792,67 +867,47 @@ function AssignmentsCard({
   return (
     <section className={`${CARD} overflow-hidden xl:col-span-3`}>
       <div className="flex items-center justify-between px-5 py-4">
-        <h2 className="text-base font-semibold text-slate-900">Pending assignments</h2>
+        <div>
+          <h2 className="text-base font-semibold text-slate-900">Course homework</h2>
+          <p className="mt-0.5 text-xs text-slate-500">Assignments from your learning path</p>
+        </div>
         <Link href="/trainee/assignments" className="text-sm font-medium text-violet-700 hover:text-violet-800">
           View all
         </Link>
       </div>
       {error ? <SectionError message="Unable to load assignments." onRetry={onRetry} /> : null}
       {!error && rows.length === 0 ? (
-        <p className="px-5 pb-6 text-sm text-slate-500">No pending assignments. You&apos;re all caught up.</p>
+        <p className="px-5 pb-6 text-sm text-slate-500">No course homework pending right now.</p>
       ) : null}
       {!error && rows.length > 0 ? (
-        <>
-          <div className="hidden overflow-x-auto md:block">
-            <table className="min-w-full text-left text-sm">
-              <thead className="border-y border-slate-100 text-xs tracking-wide text-slate-400 uppercase">
-                <tr>
-                  <th className="px-5 py-2.5 font-medium">Assignment</th>
-                  <th className="px-3 py-2.5 font-medium">Course</th>
-                  <th className="px-3 py-2.5 font-medium">Due date</th>
-                  <th className="px-5 py-2.5 font-medium">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {rows.map((row) => {
-                  const status = assignmentStatus(row);
-                  return (
-                    <tr key={row.id} className="text-slate-700 transition duration-150 hover:bg-slate-50/80">
-                      <td className="px-5 py-3">
-                        <Link href={row.href} className="font-medium text-slate-900 hover:text-violet-700">
-                          {row.title}
-                        </Link>
-                      </td>
-                      <td className="px-3 py-3">{row.programTitle}</td>
-                      <td className="px-3 py-3 text-slate-500">{formatDue(row.dueDate)}</td>
-                      <td className="px-5 py-3">
-                        <span className={`inline-flex rounded-md px-2 py-0.5 text-xs font-medium ${status.className}`}>{status.label}</span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <ul className="divide-y divide-slate-100 md:hidden">
-            {rows.map((row) => {
-              const status = assignmentStatus(row);
-              return (
-                <li key={row.id}>
-                  <Link href={row.href} className="block px-5 py-3 transition duration-150 hover:bg-slate-50">
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="text-sm font-medium text-slate-900">{row.title}</p>
-                      <span className={`inline-flex rounded-md px-2 py-0.5 text-xs font-medium ${status.className}`}>{status.label}</span>
-                    </div>
-                    <p className="mt-1 text-xs text-slate-500">
+        <ul className="divide-y divide-slate-100">
+          {rows.map((row) => {
+            const status = assignmentStatus(row);
+            return (
+              <li key={`COURSE:${row.id}`}>
+                <Link
+                  href={row.href}
+                  className="flex items-start gap-3 px-5 py-3.5 transition duration-150 hover:bg-slate-50/80"
+                >
+                  <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+                    <ListChecks className="h-4 w-4" strokeWidth={1.75} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-slate-900">{row.title}</span>
+                      <span className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${status.className}`}>
+                        {status.label}
+                      </span>
+                    </span>
+                    <span className="mt-1 block text-xs text-slate-500">
                       {row.programTitle} · {formatDue(row.dueDate)}
-                    </p>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </>
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
       ) : null}
     </section>
   );
@@ -871,29 +926,52 @@ function AnnouncementsCard({
   return (
     <section className={`${CARD} xl:col-span-2`}>
       <div className="px-5 py-4">
-        <h2 className="text-base font-semibold text-slate-900">Recent announcements</h2>
+        <h2 className="text-base font-semibold text-slate-900">Updates for you</h2>
+        <p className="mt-0.5 text-xs text-slate-500">Grades, new work, and answer releases</p>
       </div>
       {error ? <SectionError message="Unable to load announcements." onRetry={onRetry} /> : null}
-      {!error && rows.length === 0 ? <p className="px-5 pb-6 text-sm text-slate-500">No announcements yet.</p> : null}
+      {!error && rows.length === 0 ? <p className="px-5 pb-6 text-sm text-slate-500">No updates yet.</p> : null}
       {!error && rows.length > 0 ? (
         <>
           <ul className="divide-y divide-slate-100 px-5 pb-2">
-            {preview.map((item) => (
-              <li key={item.id} className="flex items-start gap-3 py-3">
-                <span className="mt-0.5 flex h-8 w-8 items-center justify-center rounded-full bg-violet-50 text-violet-700">
-                  <Megaphone className="h-4 w-4" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <Link href={item.href} className="text-sm font-medium text-slate-900 hover:text-violet-700">
-                    {item.title}
+            {preview.map((item) => {
+              const meta = [
+                item.batchName,
+                item.programTitle && item.programTitle !== item.batchName ? item.programTitle : null,
+                item.createdByName,
+              ]
+                .filter(Boolean)
+                .join(" · ");
+              return (
+                <li key={item.id} className="py-3">
+                  <Link href={item.href} className="group block rounded-xl transition hover:bg-slate-50/80">
+                    <div className="flex items-start gap-3">
+                      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-violet-50 text-violet-700">
+                        <Megaphone className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-sm font-semibold text-slate-900 group-hover:text-violet-700">
+                            {item.title}
+                          </p>
+                          <p className="shrink-0 text-xs text-slate-400">
+                            {new Date(item.createdAt).toLocaleDateString(undefined, {
+                              day: "2-digit",
+                              month: "short",
+                            })}
+                          </p>
+                        </div>
+                        {meta ? <p className="mt-0.5 text-[11px] text-slate-400">{meta}</p> : null}
+                        <p className="mt-1 whitespace-pre-line text-xs leading-5 text-slate-600 line-clamp-4">
+                          {item.body}
+                        </p>
+                        <p className="mt-1.5 text-xs font-medium text-violet-700">Open details →</p>
+                      </div>
+                    </div>
                   </Link>
-                  <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">{item.body}</p>
-                </div>
-                <p className="shrink-0 text-xs text-slate-400">
-                  {new Date(item.createdAt).toLocaleDateString(undefined, { day: "2-digit", month: "short" })}
-                </p>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
           {rows.length > DASHBOARD_PREVIEW_COUNT ? <ViewMoreFooter href="/trainee/announcements" /> : null}
         </>

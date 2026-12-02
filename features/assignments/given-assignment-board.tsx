@@ -109,9 +109,17 @@ export function GivenAssignmentBoard({
                   Due {formatKathmandu(item.dueAt)} · {item.counts.submitted}/{item.counts.assigned} submitted · {item.counts.late} late ·{" "}
                   {item.counts.graded} graded
                 </p>
+                {item.counts.waiting > 0 ? (
+                  <p className="mt-1 text-xs font-semibold text-amber-700">
+                    {item.counts.waiting} waiting for review
+                  </p>
+                ) : null}
               </div>
-              <Link href={`/trainer/given-assignments/${item.id}`} className={secondaryButtonClass}>
-                Open
+              <Link
+                href={`/trainer/given-assignments/${item.id}`}
+                className={item.counts.waiting > 0 ? primaryButtonClass : secondaryButtonClass}
+              >
+                {item.counts.waiting > 0 ? "Review" : "Open"}
               </Link>
             </li>
           ))}

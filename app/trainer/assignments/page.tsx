@@ -5,16 +5,72 @@ import Link from "next/link";
 import { ArrowRight, FileCheck2 } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { TrainerShell } from "@/components/trainer-shell";
+import { UserAvatar } from "@/components/user-avatar";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/empty-state";
 import { ScopeSelect } from "@/components/ui/scope-select";
-import { listTrainerAssignments } from "@/lib/api/assignments";
+import {
+  listCourseAssignmentReviewQueue,
+  listTrainerAssignments,
+  type CourseReviewSubmission,
+} from "@/lib/api/assignments";
 import { GivenAssignmentBoard } from "@/features/assignments/given-assignment-board";
 import { listProgramBatches, type ProgramBatch } from "@/lib/api/batches";
 import { ApiClientError } from "@/lib/api/client";
+import {
+  listGivenReviewQueue,
+  type GivenReviewSubmission,
+} from "@/lib/api/given-assignments";
 import { listTrainerPrograms } from "@/lib/api/programs";
 import { useAuth } from "@/providers/auth-provider";
 import type { TrainerAssignmentSummary } from "@/types/assignment";
 import type { ProgramSummary } from "@/types/program";
+
+function formatWhen(iso: string) {
+  return new Date(iso).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+type WaitingReviewItem = {
+  key: string;
+  source: "COURSE" | "TRAINER";
+  href: string;
+  trainee: { name: string; avatarUrl?: string | null };
+  title: string;
+  meta: string;
+  submittedAt: string;
+  isLate?: boolean;
+};
+
+function toWaitingItems(
+  course: CourseReviewSubmission[],
+  given: GivenReviewSubmission[],
+): WaitingReviewItem[] {
+  const courseItems = course.map((item) => ({
+    key: `course:${item.id}`,
+    source: "COURSE" as const,
+    href: item.href,
+    trainee: { name: item.trainee.name, avatarUrl: item.trainee.avatarUrl },
+    title: item.title,
+    meta: [item.batch?.name, item.programTitle, item.location].filter(Boolean).join(" · "),
+    submittedAt: item.submittedAt,
+    isLate: item.isLate,
+  }));
+  const givenItems = given.map((item) => ({
+    key: `trainer:${item.id}`,
+    source: "TRAINER" as const,
+    href: `/trainer/given-assignments/${item.assignmentId}`,
+    trainee: { name: item.trainee.name, avatarUrl: item.trainee.avatarUrl },
+    title: item.title,
+    meta: item.batch.name,
+    submittedAt: item.submittedAt,
+    isLate: item.isLate,
+  }));
+  return [...courseItems, ...givenItems].sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
+}
 
 export default function TrainerAssignmentsPage() {
   const { user } = useAuth();
@@ -26,9 +82,24 @@ export default function TrainerAssignmentsPage() {
   const [batchId, setBatchId] = useState(searchParams.get("batchId") ?? "");
   const [programId, setProgramId] = useState(searchParams.get("programId") ?? "");
   const [assignments, setAssignments] = useState<TrainerAssignmentSummary[]>([]);
+  const [waitingReview, setWaitingReview] = useState<WaitingReviewItem[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [contentLoading, setContentLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([listCourseAssignmentReviewQueue(), listGivenReviewQueue("SUBMITTED")])
+      .then(([course, given]) => {
+        if (!cancelled) setWaitingReview(toWaitingItems(course.submissions, given.submissions));
+      })
+      .catch(() => {
+        if (!cancelled) setWaitingReview([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams]);
 
   useEffect(() => {
     let cancelled = false;
@@ -221,6 +292,59 @@ export default function TrainerAssignmentsPage() {
         </section>
 
         {error ? <ErrorState message={error} /> : null}
+
+        {!catalogLoading && waitingReview.length > 0 ? (
+          <section className="overflow-hidden rounded-2xl bg-white ring-1 ring-slate-950/5">
+            <div className="border-b border-slate-100 bg-gradient-to-br from-amber-50/80 via-white to-violet-50/40 px-5 py-4">
+              <p className="text-[11px] font-semibold tracking-wide text-amber-700 uppercase">Needs review</p>
+              <h2 className="mt-1 text-base font-semibold text-slate-900">
+                Waiting submissions
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                {waitingReview.length} waiting — course homework and trainer-given work, no batch filter needed.
+              </p>
+            </div>
+            <ul className="divide-y divide-slate-100">
+              {waitingReview.map((item) => (
+                <li key={item.key}>
+                  <Link
+                    href={item.href}
+                    className="flex flex-col gap-3 px-5 py-4 transition hover:bg-slate-50/80 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <UserAvatar name={item.trainee.name} avatarUrl={item.trainee.avatarUrl} size="row" />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              item.source === "COURSE"
+                                ? "bg-slate-100 text-slate-700"
+                                : "bg-violet-50 text-violet-700"
+                            }`}
+                          >
+                            {item.source === "COURSE" ? "Course" : "Trainer"}
+                          </span>
+                          <p className="truncate font-semibold text-slate-900">{item.trainee.name}</p>
+                        </div>
+                        <p className="mt-0.5 truncate text-sm text-slate-600">{item.title}</p>
+                        <p className="mt-0.5 text-xs text-slate-400">
+                          {item.meta}
+                          {item.isLate ? " · late" : ""}
+                          {" · "}
+                          {formatWhen(item.submittedAt)}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="inline-flex shrink-0 items-center justify-center rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white">
+                      Review
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
         {catalogLoading ? (
           <section className="rounded-2xl bg-white px-5 ring-1 ring-slate-950/5">
             <LoadingState label="Loading workspace…" />

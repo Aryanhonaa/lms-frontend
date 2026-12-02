@@ -32,6 +32,11 @@ import { PageBreadcrumb } from "@/components/page-breadcrumb";
 import { SignOutButton } from "@/components/sign-out-button";
 import { UserAvatar, formatRoleLabel } from "@/components/user-avatar";
 import { GRADING_CHANGED_EVENT, getGradingCount } from "@/lib/api/assessments";
+import { getCourseAssignmentPendingCount } from "@/lib/api/assignments";
+import {
+  ASSIGNMENTS_CHANGED_EVENT,
+  getGivenPendingCount,
+} from "@/lib/api/given-assignments";
 import { searchTrainerWorkspace } from "@/lib/api/trainer";
 import { ApiClientError } from "@/lib/api/client";
 import { useAuth } from "@/providers/auth-provider";
@@ -44,7 +49,7 @@ type NavItem = {
   hint?: string;
   icon: typeof LayoutDashboard;
   exact?: boolean;
-  badge?: "grading";
+  badge?: "grading" | "assignments";
 };
 
 type NavSection = {
@@ -67,7 +72,7 @@ const TRAINER_NAV: NavSection[] = [
     label: "Your work",
     items: [
       { href: "/trainer/grading", label: "Grading", hint: "Quizzes waiting for review", icon: Inbox, badge: "grading" },
-      { href: "/trainer/assignments", label: "Assignments", hint: "Tasks & submissions", icon: ListChecks },
+      { href: "/trainer/assignments", label: "Assignments", hint: "Tasks & submissions", icon: ListChecks, badge: "assignments" },
       { href: "/trainer/audits", label: "Audit Report", hint: "Call & chat quality audits", icon: ClipboardCheck },
     ],
   },
@@ -142,6 +147,7 @@ export function TrainerShell({ title, user: userProp, actions, hideHeader = fals
   const [sidebarReady, setSidebarReady] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [gradingCount, setGradingCount] = useState(0);
+  const [assignmentsCount, setAssignmentsCount] = useState(0);
   const profileRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -157,14 +163,23 @@ export function TrainerShell({ title, user: userProp, actions, hideHeader = fals
           }
         })
         .catch(() => undefined);
+      Promise.all([getGivenPendingCount(), getCourseAssignmentPendingCount()])
+        .then(([given, course]) => {
+          if (!cancelled) {
+            setAssignmentsCount(given.pending + course.pending);
+          }
+        })
+        .catch(() => undefined);
     }
     refresh();
     const timer = window.setInterval(refresh, 60_000);
     window.addEventListener(GRADING_CHANGED_EVENT, refresh);
+    window.addEventListener(ASSIGNMENTS_CHANGED_EVENT, refresh);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
       window.removeEventListener(GRADING_CHANGED_EVENT, refresh);
+      window.removeEventListener(ASSIGNMENTS_CHANGED_EVENT, refresh);
     };
   }, [pathname, user.role]);
 
@@ -278,7 +293,12 @@ export function TrainerShell({ title, user: userProp, actions, hideHeader = fals
                 {section.items.map((item) => {
                   const Icon = item.icon;
                   const active = isActivePath(pathname, item.href, item.exact);
-                  const badge = item.badge === "grading" ? gradingCount : 0;
+                  const badge =
+                    item.badge === "grading"
+                      ? gradingCount
+                      : item.badge === "assignments"
+                        ? assignmentsCount
+                        : 0;
                   const badgeText = badge > 99 ? "99+" : String(badge);
                   const title = collapsed
                     ? badge > 0
@@ -324,7 +344,11 @@ export function TrainerShell({ title, user: userProp, actions, hideHeader = fals
                             className={`rounded-full bg-amber-500 px-2 py-0.5 text-[11px] font-semibold leading-4 text-white ${
                               collapsed ? "lg:hidden" : ""
                             }`}
-                            aria-label={`${badge} waiting to grade`}
+                            aria-label={
+                              item.badge === "assignments"
+                                ? `${badge} assignments waiting for review`
+                                : `${badge} waiting to grade`
+                            }
                           >
                             {badgeText}
                           </span>

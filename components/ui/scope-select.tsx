@@ -123,7 +123,7 @@ export function ScopeSelect({
         <div
           id={listId}
           role="listbox"
-          className="absolute z-30 mt-2 w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_40px_rgba(15,23,42,0.14)]"
+          className="absolute z-50 mt-2 w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_40px_rgba(15,23,42,0.14)]"
         >
           <div className="border-b border-slate-100 p-2">
             <label className="relative block">

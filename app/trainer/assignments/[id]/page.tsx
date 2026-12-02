@@ -1,18 +1,28 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Maximize2, Minimize2, PenLine } from "lucide-react";
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Clock3,
+  FileText,
+  Maximize2,
+  Minimize2,
+  UserRound,
+} from "lucide-react";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { TrainerCourseBatchFilters } from "@/components/trainer-course-batch-filters";
 import { TrainerShell } from "@/components/trainer-shell";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/empty-state";
+import { FileActionsRow } from "@/components/files/file-viewer";
 import { useTrainerCourseBatch } from "@/hooks/use-trainer-course-batch";
 import { getTrainerAssignment, reviewAssignmentSubmission } from "@/lib/api/assignments";
-import { FileActionsRow } from "@/components/files/file-viewer";
+import { notifyAssignmentsChanged } from "@/lib/api/given-assignments";
 import { getAttachmentAccess, getSubmissionFileAccess } from "@/lib/api/files";
 import { ApiClientError } from "@/lib/api/client";
+import { ScoreInput } from "@/components/ui/score-input";
 import { fieldClass, primaryButtonClass, secondaryButtonClass } from "@/lib/ui/form-classes";
-import { RequiredMark } from "@/components/ui/required-mark";
 import { useAuth } from "@/providers/auth-provider";
 import type { AssignmentSubmissionStatus, TrainerRosterRow, TrainerSubmission } from "@/types/assignment";
 
@@ -36,13 +46,10 @@ function isGradedStatus(status: string): boolean {
 }
 
 function statusTone(status: string): string {
-  if (status === "SUBMITTED" || status === "CHANGES_REQUESTED") {
-    return "bg-amber-50 text-amber-800";
-  }
-  if (isGradedStatus(status)) {
-    return "bg-emerald-50 text-emerald-800";
-  }
-  return "bg-slate-50 text-slate-600";
+  if (status === "SUBMITTED" || status === "CHANGES_REQUESTED") return "bg-violet-50 text-violet-800";
+  if (isGradedStatus(status)) return "bg-emerald-50 text-emerald-800";
+  if (status === "NOT_STARTED" || status === "IN_PROGRESS") return "bg-slate-100 text-slate-600";
+  return "bg-amber-50 text-amber-800";
 }
 
 function hasWork(row: TrainerRosterRow): boolean {
@@ -57,6 +64,8 @@ export default function TrainerAssignmentDetailPage() {
   const searchParams = useSearchParams();
   const urlProgramId = searchParams.get("programId") ?? "";
   const urlBatchId = searchParams.get("batchId") ?? "";
+  const openTraineeId = searchParams.get("open") ?? "";
+  const requestedSubmissionId = searchParams.get("submissionId");
   const [resolvedProgramId, setResolvedProgramId] = useState(urlProgramId);
   const filters = useTrainerCourseBatch({
     programId: urlProgramId || resolvedProgramId || undefined,
@@ -64,13 +73,15 @@ export default function TrainerAssignmentDetailPage() {
   });
   const [payload, setPayload] = useState<Awaited<ReturnType<typeof getTrainerAssignment>> | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [answerExpanded, setAnswerExpanded] = useState(false);
+  const [traineesCollapsed, setTraineesCollapsed] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
-  const requestedSubmissionId = searchParams.get("submissionId");
+  const [score, setScore] = useState("");
+  const [feedback, setFeedback] = useState("");
 
   const scope = useMemo(
     () =>
@@ -81,20 +92,14 @@ export default function TrainerAssignmentDetailPage() {
   );
 
   useEffect(() => {
-    if (urlProgramId || !params.id) {
-      return;
-    }
+    if (urlProgramId || !params.id) return;
     let cancelled = false;
     getTrainerAssignment(params.id)
       .then((data) => {
-        if (!cancelled) {
-          setResolvedProgramId(data.assignment.programId);
-        }
+        if (!cancelled) setResolvedProgramId(data.assignment.programId);
       })
       .catch((err: unknown) => {
-        if (!cancelled) {
-          setError(err instanceof ApiClientError ? err.message : "Unable to load assignment");
-        }
+        if (!cancelled) setError(err instanceof ApiClientError ? err.message : "Unable to load assignment");
       });
     return () => {
       cancelled = true;
@@ -102,9 +107,7 @@ export default function TrainerAssignmentDetailPage() {
   }, [params.id, urlProgramId]);
 
   useEffect(() => {
-    if (!params.id || !filters.ready || !scope) {
-      return;
-    }
+    if (!params.id || !filters.ready || !scope) return;
     let cancelled = false;
     getTrainerAssignment(params.id, scope)
       .then((data) => {
@@ -116,19 +119,19 @@ export default function TrainerAssignmentDetailPage() {
         }
       })
       .catch((err: unknown) => {
-        if (!cancelled) {
-          setError(err instanceof ApiClientError ? err.message : "Unable to load assignment");
-        }
+        if (!cancelled) setError(err instanceof ApiClientError ? err.message : "Unable to load assignment");
       });
     return () => {
       cancelled = true;
     };
   }, [params.id, filters.ready, scope]);
 
+  useEffect(() => {
+    setAnswerExpanded(false);
+  }, [selectedId]);
+
   function onProgramChange(programId: string) {
-    if (programId === filters.programId) {
-      return;
-    }
+    if (programId === filters.programId) return;
     router.push(`/trainer/assignments?programId=${encodeURIComponent(programId)}`);
   }
 
@@ -137,61 +140,14 @@ export default function TrainerAssignmentDetailPage() {
     setSelectedId(null);
     setEditing(false);
     const next = new URLSearchParams();
-    if (filters.programId) {
-      next.set("programId", filters.programId);
-    }
+    if (filters.programId) next.set("programId", filters.programId);
     next.set("batchId", batchId);
     router.replace(`${pathname}?${next.toString()}`);
   }
 
-  async function review(
-    submission: TrainerSubmission,
-    status: "GRADED" | "CHANGES_REQUESTED" | "COMPLETED",
-    form: HTMLFormElement,
-    enrollmentId: string,
-  ) {
-    const data = new FormData(form);
-    setBusyId(submission.id);
-    setError(null);
-    setFlash(null);
-    try {
-      await reviewAssignmentSubmission(submission.id, {
-        status,
-        score: data.get("score") ? Number(data.get("score")) : undefined,
-        comment: String(data.get("comment") ?? ""),
-      });
-      const next = await getTrainerAssignment(payload!.assignment.id, scope);
-      setPayload(next);
-      setEditing(false);
-      const nextPending =
-        next.roster.find(
-          (row) =>
-            row.enrollmentId !== enrollmentId &&
-            (row.status === "SUBMITTED" || row.status === "CHANGES_REQUESTED"),
-        )?.enrollmentId ?? null;
-      if (nextPending) {
-        setSelectedId(nextPending);
-        setStatusFilter("ALL");
-      }
-      setFlash(
-        status === "COMPLETED"
-          ? "Marked complete."
-          : nextPending
-            ? "Grade saved. Opened the next submission to review."
-            : "Grade saved.",
-      );
-    } catch (err: unknown) {
-      setError(err instanceof ApiClientError ? err.message : "Unable to save review");
-    } finally {
-      setBusyId(null);
-    }
-  }
-
   const roster: TrainerRosterRow[] = useMemo(() => payload?.roster ?? [], [payload?.roster]);
   const visibleRoster = useMemo(() => {
-    if (statusFilter === "ALL") {
-      return roster;
-    }
+    if (statusFilter === "ALL") return roster;
     return roster.filter((row) => row.status === statusFilter);
   }, [roster, statusFilter]);
   const filterCounts = useMemo(() => {
@@ -202,29 +158,39 @@ export default function TrainerAssignmentDetailPage() {
     }
     return counts;
   }, [roster]);
+  const counts = useMemo(
+    () => ({
+      assigned: roster.length,
+      waiting: roster.filter((row) => row.status === "SUBMITTED" || row.status === "CHANGES_REQUESTED").length,
+      graded: roster.filter((row) => isGradedStatus(row.status)).length,
+    }),
+    [roster],
+  );
 
   useEffect(() => {
-    if (!payload) {
-      return;
-    }
+    if (!payload) return;
     if (visibleRoster.length === 0) {
       if (selectedId) setSelectedId(null);
       return;
     }
-    if (selectedId && visibleRoster.some((row) => row.enrollmentId === selectedId)) {
-      return;
-    }
-    const fromQuery = requestedSubmissionId
+    if (selectedId && visibleRoster.some((row) => row.enrollmentId === selectedId)) return;
+
+    const fromSubmission = requestedSubmissionId
       ? visibleRoster.find((row) => row.latest?.id === requestedSubmissionId)?.enrollmentId
       : undefined;
+    const fromOpen = openTraineeId
+      ? visibleRoster.find((row) => row.trainee.id === openTraineeId)?.enrollmentId
+      : undefined;
     const preferred =
-      fromQuery ??
-      visibleRoster.find((row) => row.status === "SUBMITTED" || row.status === "CHANGES_REQUESTED")?.enrollmentId ??
+      fromSubmission ??
+      fromOpen ??
+      visibleRoster.find((row) => row.status === "SUBMITTED" || row.status === "CHANGES_REQUESTED")
+        ?.enrollmentId ??
       visibleRoster.find((row) => hasWork(row))?.enrollmentId ??
       visibleRoster[0]?.enrollmentId ??
       null;
     setSelectedId(preferred);
-  }, [payload, visibleRoster, selectedId, requestedSubmissionId]);
+  }, [payload, visibleRoster, selectedId, requestedSubmissionId, openTraineeId]);
 
   const selectedRow = visibleRoster.find((row) => row.enrollmentId === selectedId) ?? null;
   const selectedLatest = selectedRow?.latest ?? null;
@@ -235,46 +201,92 @@ export default function TrainerAssignmentDetailPage() {
   const selectedBatch = filters.batches.find((row) => row.id === filters.batchId);
   const loadError = error ?? filters.error;
 
-  if (!user) {
-    return null;
+  useEffect(() => {
+    if (!selectedSubmission) {
+      setScore("");
+      setFeedback("");
+      return;
+    }
+    setScore(selectedSubmission.score?.toString() ?? "");
+    setFeedback(selectedSubmission.trainerComment ?? "");
+    setEditing(!isGradedStatus(selectedSubmission.status));
+  }, [selectedSubmission?.id, selectedSubmission?.status]);
+
+  async function saveGrade(advance: boolean) {
+    if (!payload || !selectedRow || !selectedSubmission) return;
+    if (!/^\d+$/.test(score)) {
+      setError("Enter score as a whole number.");
+      setFlash(null);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setFlash(null);
+    try {
+      await reviewAssignmentSubmission(selectedSubmission.id, {
+        status: "GRADED",
+        score: Number(score),
+        comment: feedback,
+      });
+      notifyAssignmentsChanged();
+      const next = await getTrainerAssignment(payload.assignment.id, scope);
+      setPayload(next);
+      setEditing(false);
+      if (advance) {
+        const index = next.roster.findIndex((row) => row.enrollmentId === selectedRow.enrollmentId);
+        const following = next.roster
+          .slice(index + 1)
+          .find((row) => row.status === "SUBMITTED" || row.status === "CHANGES_REQUESTED");
+        if (following) {
+          setSelectedId(following.enrollmentId);
+          setStatusFilter("ALL");
+          setFlash("Grade saved. Opened the next submission.");
+        } else {
+          setFlash("Grade saved.");
+        }
+      } else {
+        setFlash("Grade saved.");
+      }
+    } catch (err: unknown) {
+      setError(err instanceof ApiClientError ? err.message : "Unable to save review");
+    } finally {
+      setBusy(false);
+    }
   }
+
+  if (!user) return null;
 
   return (
     <TrainerShell title={payload?.assignment.title ?? "Assignment"} user={user} crumbLabel={payload?.assignment.title}>
       {loadError ? <ErrorState message={loadError} /> : null}
       {flash ? (
-        <p className="mb-4 rounded-xl bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">{flash}</p>
+        <p className="mb-4 rounded-xl bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800" role="status">
+          {flash}
+        </p>
       ) : null}
       {!payload && !loadError ? <LoadingState label="Loading submissions…" /> : null}
       {filters.ready && filters.batches.length === 0 && !loadError ? (
         <EmptyState title="No batches yet." description="Create a batch for this course to review submissions." />
       ) : null}
+
       {payload ? (
-        <div className="grid gap-4">
-          <section className="overflow-hidden rounded-2xl bg-white ring-1 ring-slate-950/5">
-            <div className="border-b border-slate-100 px-5 py-5 text-slate-900">
-              <p className="text-xs font-semibold tracking-[0.16em] text-violet-600 uppercase">Assignment review</p>
-              <h2 className="mt-1 text-xl font-semibold">{payload.assignment.title}</h2>
+        <div className="space-y-4">
+          <header className="overflow-hidden rounded-2xl bg-white ring-1 ring-slate-950/5">
+            <div className="border-b border-slate-100 px-5 py-5">
+              <p className="text-xs font-semibold tracking-[0.16em] text-violet-600 uppercase">
+                Course assignment review
+              </p>
+              <h2 className="mt-1 text-xl font-semibold text-slate-900">{payload.assignment.title}</h2>
               <p className="mt-1 text-sm text-slate-500">
-                {payload.assignment.programTitle} · {selectedBatch?.name} · {payload.assignment.location}
+                {payload.assignment.programTitle}
+                {selectedBatch ? ` · ${selectedBatch.name}` : ""}
+                {" · "}
+                {payload.assignment.location}
               </p>
               <div className="mt-4 grid gap-2 sm:grid-cols-3">
-                <div className="rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-950/5">
-                  <p className="text-xs text-slate-500">Submitted</p>
-                  <p className="mt-0.5 font-semibold">
-                    {payload.roster.filter((row) => row.status !== "NOT_STARTED").length} trainees
-                  </p>
-                </div>
-                <div className="rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-950/5">
-                  <p className="text-xs text-slate-500">Waiting for review</p>
-                  <p className="mt-0.5 font-semibold">
-                    {payload.roster.filter((row) => row.status === "SUBMITTED").length} submissions
-                  </p>
-                </div>
-                <div className="rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-950/5">
-                  <p className="text-xs text-slate-500">Maximum score</p>
-                  <p className="mt-0.5 font-semibold">{payload.assignment.maxScore} points</p>
-                </div>
+                <Stat label="Assigned" value={`${counts.assigned} trainees`} />
+                <Stat label="Waiting for review" value={`${counts.waiting} submissions`} />
+                <Stat label="Graded" value={`${counts.graded} submissions`} />
               </div>
             </div>
 
@@ -296,55 +308,20 @@ export default function TrainerAssignmentDetailPage() {
             ) : null}
 
             <div className="space-y-4 px-5 py-4">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <TrainerCourseBatchFilters
-                  programs={filters.programs}
-                  batches={filters.batches}
-                  programId={filters.programId}
-                  batchId={filters.batchId}
-                  hideProgram
-                  onProgramChange={onProgramChange}
-                  onBatchChange={onBatchChange}
-                />
-                <label
-                  className="block text-xs font-medium tracking-wide text-slate-500 uppercase"
-                  htmlFor="assignment-trainee"
-                >
-                  Trainee
-                  <select
-                    id="assignment-trainee"
-                    className={`${fieldClass} mt-1 font-normal normal-case`}
-                    value={selectedRow?.enrollmentId ?? ""}
-                    disabled={visibleRoster.length === 0}
-                    onChange={(event) => {
-                      setSelectedId(event.target.value || null);
-                      setEditing(false);
-                      setAnswerExpanded(false);
-                      setFlash(null);
-                    }}
-                  >
-                    {visibleRoster.length === 0 ? <option value="">No trainees in this filter</option> : null}
-                    {visibleRoster.map((row) => (
-                      <option key={row.enrollmentId} value={row.enrollmentId}>
-                        {row.trainee.name}
-                        {row.status === "SUBMITTED" || row.status === "CHANGES_REQUESTED"
-                          ? " · needs review"
-                          : isGradedStatus(row.status)
-                            ? ` · ${row.latest?.score ?? "—"}/${payload.assignment.maxScore}`
-                            : ` · ${statusLabel(row.status).toLowerCase()}`}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-
+              <TrainerCourseBatchFilters
+                programs={filters.programs}
+                batches={filters.batches}
+                programId={filters.programId}
+                batchId={filters.batchId}
+                hideProgram
+                onProgramChange={onProgramChange}
+                onBatchChange={onBatchChange}
+              />
               {roster.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5">
                   {STATUS_FILTERS.map((item) => {
                     const count = filterCounts.get(item.id) ?? 0;
-                    if (item.id !== "ALL" && count === 0) {
-                      return null;
-                    }
+                    if (item.id !== "ALL" && count === 0) return null;
                     return (
                       <button
                         key={item.id}
@@ -369,239 +346,327 @@ export default function TrainerAssignmentDetailPage() {
                 </div>
               ) : null}
             </div>
-          </section>
+          </header>
 
-          <section className="overflow-hidden rounded-2xl bg-white ring-1 ring-slate-950/5">
-            {roster.length === 0 ? (
-              <div className="p-5">
-                <EmptyState
-                  title="No trainees enrolled in this batch."
-                  description="Enroll trainees in this batch to collect submissions."
-                />
-              </div>
-            ) : visibleRoster.length === 0 ? (
-              <div className="p-5">
-                <EmptyState
-                  title="No trainees in this filter."
-                  description="Try another status, or choose All to see every trainee."
-                />
-              </div>
-            ) : !selectedRow ? (
-              <div className="px-5 py-10 text-center">
-                <p className="text-sm font-medium text-slate-900">Choose a trainee</p>
-                <p className="mt-1 text-sm text-slate-500">Pick someone from the trainee list to review their work.</p>
-              </div>
-            ) : (
-              <div className="p-6">
-                <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+          {roster.length === 0 ? (
+            <EmptyState
+              title="No trainees enrolled in this batch."
+              description="Enroll trainees in this batch to collect submissions."
+            />
+          ) : (
+            <div className="space-y-4">
+              <aside className="overflow-hidden rounded-2xl bg-white ring-1 ring-slate-950/5">
+                <button
+                  type="button"
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-slate-50/80"
+                  aria-expanded={!traineesCollapsed}
+                  onClick={() => setTraineesCollapsed((value) => !value)}
+                >
                   <div className="min-w-0">
-                    <p className="text-lg font-semibold text-slate-900">{selectedRow.trainee.name}</p>
-                    <p className="mt-1 text-sm text-slate-500">
-                      {selectedLatest?.submittedAt
-                        ? new Date(selectedLatest.submittedAt).toLocaleString()
-                        : "No submission time"}
-                      {selectedLatest?.isLate ? " · late" : ""}
-                      {selectedLatest ? ` · attempt ${selectedLatest.revision}` : ""}
+                    <p className="text-sm font-semibold text-slate-900">Trainees</p>
+                    <p className="mt-0.5 truncate text-xs text-slate-500">
+                      {visibleRoster.length} shown
+                      {statusFilter !== "ALL" ? ` · ${statusLabel(statusFilter)}` : ""}
+                      {selectedRow ? ` · reviewing ${selectedRow.trainee.name}` : ""}
                     </p>
                   </div>
-                  <span
-                    className={`rounded-full px-2.5 py-1 text-xs font-medium tracking-wide uppercase ${statusTone(selectedRow.status)}`}
-                  >
-                    {statusLabel(selectedRow.status)}
+                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+                    {traineesCollapsed ? (
+                      <>
+                        Show list
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      </>
+                    ) : (
+                      <>
+                        Hide list
+                        <ChevronUp className="h-3.5 w-3.5" />
+                      </>
+                    )}
                   </span>
-                </div>
+                </button>
 
-                {!selectedSubmission ? (
-                  <p className="rounded-xl bg-slate-50 px-4 py-6 text-sm text-slate-600">
-                    This trainee has not submitted yet.
-                  </p>
-                ) : (
-                  <div className="space-y-8">
-                    <div>
-                      <div className="flex items-center justify-between gap-3">
-                        <p className="text-xs font-semibold tracking-wide text-slate-400 uppercase">Answer</p>
-                        {selectedSubmission.body?.trim() ? (
+                {!traineesCollapsed ? (
+                  visibleRoster.length === 0 ? (
+                    <p className="border-t border-slate-100 px-4 py-8 text-center text-sm text-slate-500">
+                      No trainees in this filter.
+                    </p>
+                  ) : (
+                    <ul className="max-h-[min(42vh,360px)] divide-y divide-slate-100 overflow-y-auto border-t border-slate-100 sm:grid sm:max-h-none sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-3 xl:grid-cols-4">
+                      {visibleRoster.map((row) => {
+                        const selected = selectedRow?.enrollmentId === row.enrollmentId;
+                        const rowGraded = isGradedStatus(row.status);
+                        return (
+                          <li key={row.enrollmentId} className="sm:border-b sm:border-slate-100">
+                            <button
+                              type="button"
+                              className={`flex w-full items-start gap-3 px-4 py-3 text-left transition ${
+                                selected ? "bg-violet-50" : "hover:bg-slate-50"
+                              }`}
+                              onClick={() => {
+                                setSelectedId(row.enrollmentId);
+                                setEditing(false);
+                                setFlash(null);
+                              }}
+                            >
+                              <span
+                                className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+                                  rowGraded ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"
+                                }`}
+                              >
+                                {rowGraded ? <CheckCircle2 className="h-4 w-4" /> : <UserRound className="h-4 w-4" />}
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate font-medium text-slate-900">{row.trainee.name}</span>
+                                <span className="mt-0.5 block truncate text-xs text-slate-500">{row.trainee.email}</span>
+                                {row.latest?.score !== null && row.latest?.score !== undefined ? (
+                                  <span className="mt-1 block text-xs font-semibold tabular-nums text-slate-700">
+                                    {row.latest.score}/{payload.assignment.maxScore}
+                                  </span>
+                                ) : null}
+                              </span>
+                              <span
+                                className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${statusTone(row.status)}`}
+                              >
+                                {statusLabel(row.status)}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )
+                ) : null}
+              </aside>
+
+              <section className="overflow-hidden rounded-2xl bg-white ring-1 ring-slate-950/5">
+                {!selectedRow ? (
+                  <div className="px-5 py-16 text-center">
+                    <p className="text-sm font-medium text-slate-800">Choose a trainee to review their work.</p>
+                  </div>
+                ) : null}
+
+                {selectedRow && !selectedSubmission ? (
+                  <div className="px-5 py-8">
+                    <div className="flex items-start gap-3">
+                      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-600">
+                        <UserRound className="h-4 w-4" />
+                      </span>
+                      <div>
+                        <p className="font-semibold text-slate-900">{selectedRow.trainee.name}</p>
+                        <p className="mt-0.5 text-sm text-slate-500">{selectedRow.trainee.email}</p>
+                        <p className="mt-4 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600 ring-1 ring-slate-950/5">
+                          No submission yet. This trainee has not sent an answer.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+
+                {selectedRow && selectedSubmission ? (
+                  <div className="flex flex-col">
+                    <div className="border-b border-slate-100 px-5 py-4">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="flex min-w-0 items-start gap-3">
+                          <span
+                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
+                              graded ? "bg-emerald-50 text-emerald-700" : "bg-violet-50 text-violet-700"
+                            }`}
+                          >
+                            {graded ? <CheckCircle2 className="h-4 w-4" /> : <Clock3 className="h-4 w-4" />}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="font-semibold text-slate-900">{selectedRow.trainee.name}</p>
+                            <p className="mt-0.5 text-sm text-slate-500">{selectedRow.trainee.email}</p>
+                            <p className="mt-1 text-sm text-slate-600">
+                              {selectedLatest?.submittedAt
+                                ? `Submitted ${new Date(selectedLatest.submittedAt).toLocaleString()}`
+                                : "No submission time"}
+                              {selectedLatest?.isLate ? " · late" : ""}
+                              {selectedLatest ? ` · attempt ${selectedLatest.revision}` : ""}
+                            </p>
+                          </div>
+                        </div>
+                        <span
+                          className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusTone(selectedRow.status)}`}
+                        >
+                          {statusLabel(selectedRow.status)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-5 px-5 py-5">
+                      <div>
+                        <div className="mb-2 flex items-center justify-between gap-2">
+                          <p className="flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                            <FileText className="h-4 w-4" /> Answer
+                          </p>
                           <button
                             type="button"
-                            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
-                            onClick={() => setAnswerExpanded((open) => !open)}
+                            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+                            onClick={() => setAnswerExpanded((value) => !value)}
                           >
                             {answerExpanded ? (
                               <>
                                 <Minimize2 className="h-3.5 w-3.5" />
-                                Collapse
+                                Shrink
                               </>
                             ) : (
                               <>
                                 <Maximize2 className="h-3.5 w-3.5" />
-                                Maximize
+                                Expand
                               </>
                             )}
                           </button>
-                        ) : null}
-                      </div>
-                      <div
-                        className={`mt-3 rounded-2xl border border-slate-200/80 bg-slate-50 px-5 py-5 text-[15px] leading-8 text-slate-800 ${
-                          answerExpanded ? "min-h-[70vh]" : "min-h-64 max-h-[28rem] overflow-y-auto"
-                        }`}
-                      >
-                        <p className="whitespace-pre-wrap break-words">
-                          {selectedSubmission.body?.trim() || (
-                            <span className="text-slate-500">No written answer.</span>
+                        </div>
+                        <div
+                          className={`overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/60 p-4 text-sm leading-6 text-slate-800 transition-[max-height] duration-200 ${
+                            answerExpanded ? "max-h-[min(70vh,720px)]" : "max-h-48"
+                          }`}
+                        >
+                          {selectedSubmission.body?.trim() ? (
+                            <p className="whitespace-pre-wrap break-words">{selectedSubmission.body}</p>
+                          ) : (
+                            <p className="text-slate-500">No written answer.</p>
                           )}
-                        </p>
+                        </div>
                       </div>
-                    </div>
 
-                    {(selectedSubmission.files ?? selectedLatest?.files ?? []).length > 0 ? (
-                      <div>
-                        <p className="text-xs font-semibold tracking-wide text-slate-400 uppercase">Files</p>
-                        <ul className="mt-3 space-y-2">
-                          {(selectedSubmission.files ?? selectedLatest?.files ?? []).map((file) => (
-                            <li key={file.id} className="rounded-xl bg-slate-50 px-3 py-2.5">
-                              <FileActionsRow
-                                loader={() =>
-                                  getSubmissionFileAccess("trainer", selectedSubmission.id, file.id)
-                                }
-                                fileName={file.fileName}
-                                fileSize={file.fileSize}
-                              />
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    ) : null}
-
-                    {selectedRow.attempts.length > 1 ? (
-                      <div className="text-sm text-slate-500">
-                        <p className="text-xs font-semibold tracking-wide text-slate-400 uppercase">
-                          Earlier attempts
-                        </p>
-                        <ul className="mt-2 space-y-1">
-                          {selectedRow.attempts
-                            .filter((attempt) => attempt.id !== selectedSubmission.id)
-                            .map((attempt) => (
-                              <li key={attempt.id}>
-                                Attempt {attempt.revision}: {statusLabel(attempt.status)}
-                                {attempt.score !== null
-                                  ? ` · ${attempt.score}/${payload.assignment.maxScore}`
-                                  : ""}
+                      {(selectedSubmission.files ?? selectedLatest?.files ?? []).length > 0 ? (
+                        <div>
+                          <p className="mb-2 text-xs font-semibold tracking-wide text-slate-500 uppercase">Files</p>
+                          <ul className="space-y-2">
+                            {(selectedSubmission.files ?? selectedLatest?.files ?? []).map((file) => (
+                              <li key={file.id} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5">
+                                <FileActionsRow
+                                  loader={() =>
+                                    getSubmissionFileAccess("trainer", selectedSubmission.id, file.id)
+                                  }
+                                  fileName={file.fileName}
+                                  fileSize={file.fileSize}
+                                />
                               </li>
                             ))}
-                        </ul>
-                      </div>
-                    ) : null}
+                          </ul>
+                        </div>
+                      ) : null}
 
-                    <div className="border-t border-slate-100 pt-6">
+                      {selectedRow.attempts.length > 1 ? (
+                        <div className="text-sm text-slate-500">
+                          <p className="text-xs font-semibold tracking-wide text-slate-400 uppercase">
+                            Earlier attempts
+                          </p>
+                          <ul className="mt-2 space-y-1">
+                            {selectedRow.attempts
+                              .filter((attempt) => attempt.id !== selectedSubmission.id)
+                              .map((attempt) => (
+                                <li key={attempt.id}>
+                                  Attempt {attempt.revision}: {statusLabel(attempt.status)}
+                                  {attempt.score !== null
+                                    ? ` · ${attempt.score}/${payload.assignment.maxScore}`
+                                    : ""}
+                                </li>
+                              ))}
+                          </ul>
+                        </div>
+                      ) : null}
+
                       {graded && !showGradeForm ? (
-                        <div className="flex flex-wrap items-start justify-between gap-4">
-                          <div>
-                            <p className="text-xs font-semibold tracking-wide text-slate-400 uppercase">Grade</p>
-                            <p className="mt-2 text-3xl font-semibold tabular-nums text-slate-900">
-                              {selectedSubmission.score ?? "—"}
-                              <span className="text-lg font-medium text-slate-500">
-                                /{payload.assignment.maxScore}
-                              </span>
-                            </p>
-                            {selectedSubmission.gradedBy ? (
-                              <p className="mt-2 text-sm text-slate-600">
-                                Graded by {selectedSubmission.gradedBy.name}
-                                {selectedSubmission.gradedAt
-                                  ? ` · ${new Date(selectedSubmission.gradedAt).toLocaleString()}`
-                                  : ""}
+                        <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                              <p className="text-xs font-semibold tracking-wide text-emerald-800 uppercase">Grade</p>
+                              <p className="mt-1 text-2xl font-semibold tabular-nums text-emerald-950">
+                                {selectedSubmission.score ?? "—"}
+                                <span className="text-base font-medium text-emerald-800/80">
+                                  /{payload.assignment.maxScore}
+                                </span>
                               </p>
-                            ) : null}
-                            {selectedSubmission.trainerComment ? (
-                              <p className="mt-4 max-w-2xl whitespace-pre-wrap text-sm leading-6 text-slate-700">
-                                {selectedSubmission.trainerComment}
-                              </p>
-                            ) : null}
+                              {selectedSubmission.gradedBy ? (
+                                <p className="mt-1 text-sm text-emerald-900">
+                                  Graded by {selectedSubmission.gradedBy.name}
+                                  {selectedSubmission.gradedAt
+                                    ? ` · ${new Date(selectedSubmission.gradedAt).toLocaleString()}`
+                                    : ""}
+                                </p>
+                              ) : null}
+                            </div>
+                            <button type="button" className={secondaryButtonClass} onClick={() => setEditing(true)}>
+                              Update grade
+                            </button>
                           </div>
-                          <button
-                            type="button"
-                            className={secondaryButtonClass}
-                            onClick={() => setEditing(true)}
-                          >
-                            <PenLine className="h-4 w-4" />
-                            Update grade
-                          </button>
+                          {selectedSubmission.trainerComment.trim() ? (
+                            <p className="mt-3 whitespace-pre-wrap rounded-xl bg-white/80 px-3 py-2.5 text-sm text-slate-700 ring-1 ring-emerald-100">
+                              {selectedSubmission.trainerComment}
+                            </p>
+                          ) : null}
                         </div>
                       ) : (
-                        <form
-                          className="max-w-xl space-y-4"
-                          onSubmit={(event) => {
-                            event.preventDefault();
-                            void review(
-                              selectedSubmission,
-                              "GRADED",
-                              event.currentTarget,
-                              selectedRow.enrollmentId,
-                            );
-                          }}
-                        >
-                          <label className="block text-sm font-medium text-slate-800">
-                            Score
-                            <RequiredMark />
-                            <span className="mt-1 flex items-center gap-2">
-                              <input
-                                name="score"
-                                type="number"
-                                min={0}
-                                max={payload.assignment.maxScore}
-                                defaultValue={selectedSubmission.score ?? ""}
-                                placeholder="0"
-                                className={`${fieldClass} w-28`}
-                                disabled={busyId === selectedSubmission.id}
-                                aria-label={`Score out of ${payload.assignment.maxScore}`}
-                                required
-                              />
-                              <span className="text-sm text-slate-500">/ {payload.assignment.maxScore}</span>
-                            </span>
-                          </label>
-                          <label className="block text-sm font-medium text-slate-800">
-                            Feedback
-                            <textarea
-                              name="comment"
-                              rows={4}
-                              defaultValue={selectedSubmission.trainerComment}
-                              placeholder="Optional notes for the trainee"
-                              className={`${fieldClass} mt-1`}
-                              disabled={busyId === selectedSubmission.id}
+                        <div className="rounded-xl border border-slate-200 bg-white p-5">
+                          <p className="text-sm font-semibold text-slate-900">Grade</p>
+                          <div className="mt-4 space-y-4">
+                            <ScoreInput
+                              label="Score"
+                              value={score}
+                              max={payload.assignment.maxScore}
+                              disabled={busy}
+                              onChange={setScore}
                             />
-                          </label>
-                          <div className="flex flex-wrap gap-2 pt-1">
+                            <label className="block">
+                              <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                                Feedback
+                              </span>
+                              <textarea
+                                className={`${fieldClass} mt-2 min-h-28 resize-y`}
+                                placeholder="Optional notes for the trainee"
+                                value={feedback}
+                                onChange={(event) => setFeedback(event.target.value)}
+                                disabled={busy}
+                              />
+                            </label>
+                          </div>
+                          <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
                             <button
-                              type="submit"
+                              type="button"
                               className={primaryButtonClass}
-                              disabled={busyId === selectedSubmission.id}
+                              disabled={busy || score === ""}
+                              onClick={() => void saveGrade(false)}
                             >
-                              {busyId === selectedSubmission.id
-                                ? "Saving…"
-                                : graded
-                                  ? "Save update"
-                                  : "Save grade"}
+                              {busy ? "Saving…" : "Save"}
                             </button>
                             {graded ? (
                               <button
                                 type="button"
                                 className={secondaryButtonClass}
-                                disabled={busyId === selectedSubmission.id}
-                                onClick={() => setEditing(false)}
+                                disabled={busy}
+                                onClick={() => {
+                                  setEditing(false);
+                                  setScore(selectedSubmission.score?.toString() ?? "");
+                                  setFeedback(selectedSubmission.trainerComment ?? "");
+                                }}
                               >
                                 Cancel
                               </button>
                             ) : null}
                           </div>
-                        </form>
+                        </div>
                       )}
                     </div>
                   </div>
-                )}
-              </div>
-            )}
-          </section>
+                ) : null}
+              </section>
+            </div>
+          )}
         </div>
       ) : null}
     </TrainerShell>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-950/5">
+      <p className="text-xs text-slate-500">{label}</p>
+      <p className="mt-0.5 font-semibold text-slate-900">{value}</p>
+    </div>
   );
 }
