@@ -41,10 +41,6 @@ export default function TeamLeadCoursePage() {
   if (!user) return null;
 
   const lessons = program?.weeks.flatMap((week) => week.days.flatMap((day) => day.lessons.map((lesson) => ({ id: lesson.id, kind: "lesson" as const, title: `${week.title} · ${lesson.title}` })))) ?? [];
-  const quizzes = program?.weeks.flatMap((week) => [
-    ...week.quizzes.map((quiz) => ({ id: quiz.id, kind: "quiz" as const, title: quiz.title })),
-    ...week.days.flatMap((day) => day.quizzes.map((quiz) => ({ id: quiz.id, kind: "quiz" as const, title: quiz.title }))),
-  ]) ?? [];
 
   return (
     <TeamLeadShell title={program?.title ?? "Course"} user={user} crumbLabel={program?.title}>
@@ -84,13 +80,13 @@ export default function TeamLeadCoursePage() {
                 });
                 return;
               }
-              const reference = [...lessons, ...quizzes].find((item) => item.id === referenceId);
+              const reference = lessons.find((item) => item.id === referenceId);
               setSending(true);
               addTeamLeadFeedback(params.id, {
                 comment: comment.trim(),
                 rating: rating || null,
                 lessonId: reference?.kind === "lesson" ? reference.id : null,
-                quizId: reference?.kind === "quiz" ? reference.id : null,
+                quizId: null,
               })
                 .then(() => {
                   setComment("");
@@ -105,7 +101,7 @@ export default function TeamLeadCoursePage() {
                       reply: "",
                       createdAt: new Date().toISOString(),
                       lesson: reference?.kind === "lesson" ? { title: reference.title } : null,
-                      quiz: reference?.kind === "quiz" ? { title: reference.title } : null,
+                      quiz: null,
                     },
                     ...current,
                   ]);
@@ -127,7 +123,7 @@ export default function TeamLeadCoursePage() {
           >
             <div>
               <h2 className="text-base font-semibold text-slate-900">Leave feedback</h2>
-              <p className="mt-1 text-sm leading-6 text-slate-500">Share what worked in this course. A comment is required. Rating and a lesson or quiz are optional.</p>
+              <p className="mt-1 text-sm leading-6 text-slate-500">Share what worked in this course. A comment is required. Rating and a lesson are optional.</p>
             </div>
             <div>
               <p className="text-sm font-medium text-slate-800">Rating</p>
@@ -153,7 +149,6 @@ export default function TeamLeadCoursePage() {
               <select className={`${fieldClass} mt-1 font-normal`} value={referenceId} onChange={(event) => setReferenceId(event.target.value)}>
                 <option value="">Whole course</option>
                 {lessons.map((lesson) => <option key={lesson.id} value={lesson.id}>{lesson.title}</option>)}
-                {quizzes.map((quiz) => <option key={quiz.id} value={quiz.id}>Quiz · {quiz.title}</option>)}
               </select>
             </label>
             <label className="block text-sm font-medium text-slate-800">

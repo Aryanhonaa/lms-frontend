@@ -258,7 +258,7 @@ export default function TraineeAssignmentsPage() {
                       </div>
                       <p className="mt-1 font-semibold text-slate-900">{item.title}</p>
                       <p className="text-sm text-slate-500">
-                        {item.batch.name}
+                        {item.batch?.name ?? item.program?.title ?? "Trainer assignment"}
                         {status === "SUBMITTED" && item.submission
                           ? ` · sent ${new Date(item.submission.submittedAt).toLocaleString()}`
                           : ` · Due ${formatKathmandu(item.dueAt)}`}

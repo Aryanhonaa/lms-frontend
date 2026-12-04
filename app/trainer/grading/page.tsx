@@ -19,7 +19,12 @@ import type { GradingQueue, GradingQueueItem } from "@/types/assessment";
 type StatusFilter = "pending" | "all";
 
 function gradeHref(item: GradingQueueItem): string {
-  const query = new URLSearchParams({ programId: item.programId, open: item.enrollmentId, from: "grading" });
+  const query = new URLSearchParams({
+    programId: item.programId,
+    open: item.enrollmentId,
+    attemptId: item.attemptId,
+    from: "grading",
+  });
   if (item.batch) query.set("batchId", item.batch.id);
   return `/trainer/assessments/${item.quiz.id}?${query.toString()}`;
 }
@@ -27,9 +32,11 @@ function gradeHref(item: GradingQueueItem): string {
 function writtenLabel(item: GradingQueueItem): string {
   if (item.pendingAnswerCount === 0) return "Written answers graded";
   if (item.writtenAnswerCount > item.pendingAnswerCount) {
-    return `${item.pendingAnswerCount} of ${item.writtenAnswerCount} awaiting review`;
+    return `${item.pendingAnswerCount} of ${item.writtenAnswerCount} written answers still need your mark`;
   }
-  return `${item.pendingAnswerCount} awaiting review`;
+  return item.pendingAnswerCount === 1
+    ? "1 written answer needs your mark"
+    : `${item.pendingAnswerCount} written answers need your mark`;
 }
 
 function quizTone(item: GradingQueueItem): "pending" | "graded" | "partial" {

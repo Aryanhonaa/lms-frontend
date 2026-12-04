@@ -26,7 +26,7 @@ export default function AdminGivenAssignmentDetailPage() {
       {detail ? (
         <section className="overflow-hidden rounded-2xl bg-white ring-1 ring-slate-950/5">
           <p className="border-b border-slate-100 px-4 py-3 text-sm text-slate-500">
-            {detail.assignment.batch.name} · Due {formatKathmandu(detail.assignment.dueAt)} · {detail.assignment.createdBy.name}
+            {detail.assignment.batch?.name ?? "Sales Executives"} · Due {formatKathmandu(detail.assignment.dueAt)} · {detail.assignment.createdBy.name}
           </p>
           <table className="min-w-full text-left text-sm">
             <thead className="text-xs tracking-wide text-slate-400 uppercase">

@@ -12,7 +12,7 @@ export type GivenAssignmentListItem = {
   dueAt: string | null;
   submissionType: GivenSubmissionType;
   maxMarks: number | null;
-  batch: { id: string; name: string };
+  batch: { id: string; name: string } | null;
   program: { id: string; title: string } | null;
   createdBy: { id: string; name: string };
   counts: { assigned: number; submitted: number; late: number; graded: number; waiting: number };
@@ -50,7 +50,7 @@ export type GivenAssignmentDetail = {
     includeFuture: boolean;
     submissionType: GivenSubmissionType;
     attachments: GivenAttachment[];
-    batch: { id: string; name: string; programId?: string };
+    batch: { id: string; name: string; programId?: string } | null;
     program: { id: string; title: string } | null;
     createdBy: { id: string; name: string; email: string };
   };
@@ -65,7 +65,7 @@ export type TraineeGivenAssignment = {
   dueAt: string | null;
   overdue: boolean;
   dueToday: boolean;
-  batch: { id: string; name: string };
+  batch: { id: string; name: string } | null;
   program: { id: string; title: string } | null;
   submission: { id: string; status: GivenSubmissionStatus; isLate: boolean; marks: number | null; submittedAt: string } | null;
 };
@@ -81,7 +81,7 @@ export type TraineeGivenDetail = {
     allowLate: boolean;
     submissionType: GivenSubmissionType;
     attachments: GivenAttachment[];
-    batch: { id: string; name: string };
+    batch: { id: string; name: string } | null;
     program: { id: string; title: string } | null;
   };
   submission: {

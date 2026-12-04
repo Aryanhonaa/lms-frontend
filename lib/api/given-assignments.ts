@@ -85,10 +85,12 @@ export function uploadMyGivenAssignmentFile(
   return { promise, cancel: () => xhr.abort() };
 }
 
+export type GivenAudienceScope = "BATCH" | "SALES_EXECUTIVES";
+
 export type CreateGivenAssignmentInput = {
   title: string;
   instructions: string;
-  batchId: string;
+  batchId?: string | null;
   programId?: string | null;
   dueAt?: string | null;
   maxMarks?: number | null;
@@ -97,12 +99,22 @@ export type CreateGivenAssignmentInput = {
   submissionType: GivenSubmissionType;
   attachments: GivenAttachment[];
   status: "DRAFT" | "PUBLISHED";
-  target: { type: "BATCH" | "TRAINEES"; traineeIds?: string[]; includeFuture?: boolean };
+  target: {
+    type: "BATCH" | "TRAINEES" | "SALES_EXECUTIVES";
+    traineeIds?: string[];
+    includeFuture?: boolean;
+    all?: boolean;
+  };
 };
 
-export function listGivenRoster(batchId: string) {
+export function listGivenRoster(query: { batchId?: string; scope?: "sales"; programId?: string }) {
+  const params = new URLSearchParams();
+  if (query.batchId) params.set("batchId", query.batchId);
+  if (query.scope) params.set("scope", query.scope);
+  if (query.programId) params.set("programId", query.programId);
+  const suffix = params.toString();
   return apiClient<{ trainees: Array<{ id: string; name: string; email: string }> }>(
-    `/trainer/given-assignments/roster?batchId=${encodeURIComponent(batchId)}`,
+    `/trainer/given-assignments/roster${suffix ? `?${suffix}` : ""}`,
   );
 }
 
@@ -142,7 +154,8 @@ export type GivenReviewSubmission = {
   assignmentId: string;
   title: string;
   maxMarks: number | null;
-  batch: { id: string; name: string };
+  batch: { id: string; name: string } | null;
+  program: { id: string; title: string } | null;
   trainee: { id: string; name: string; email: string; avatarUrl?: string | null };
   submittedAt: string;
   gradedAt: string | null;

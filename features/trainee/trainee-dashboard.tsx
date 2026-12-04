@@ -186,7 +186,15 @@ export function TraineeDashboard({ user }: { user: AuthUser }) {
       ) : null}
 
       {!error && (loading || !dashboard) ? <DashboardSkeleton /> : null}
-      {!error && dashboard && !loading ? <DashboardBody dashboard={dashboard} onRetry={retry} /> : null}
+      {!error && dashboard && !loading && user.role === "SALES_EXECUTIVE" && dashboard.statistics.enrolledPrograms.total === 0 ? (
+        <section className={`${CARD} px-6 py-16 text-center`}>
+          <p className="text-lg font-semibold text-slate-950">No courses assigned yet</p>
+          <p className="mx-auto mt-2 max-w-md text-sm text-slate-500">Your Team Lead can request courses for you. They show up here once a Super Admin approves them.</p>
+        </section>
+      ) : null}
+      {!error && dashboard && !loading && !(user.role === "SALES_EXECUTIVE" && dashboard.statistics.enrolledPrograms.total === 0) ? (
+        <DashboardBody dashboard={dashboard} onRetry={retry} />
+      ) : null}
     </div>
   );
 }

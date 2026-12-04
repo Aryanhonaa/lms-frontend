@@ -38,7 +38,7 @@ export default function TeamLeadCoursesPage() {
   return (
     <TeamLeadShell title="Courses" user={user}>
       <p className="mb-4 max-w-2xl text-sm text-slate-500">
-        Approved and published courses only. Open a course to read lessons, videos, files, and quiz questions. Drafts stay hidden, and nothing can be attempted or graded.
+        Approved and published courses only. Open a course to read lessons, videos, and files. Quizzes and exams stay hidden. Drafts stay hidden, and nothing can be attempted or graded.
       </p>
       <label className="mb-6 block max-w-md text-xs font-medium tracking-wide text-slate-500 uppercase">
         Search

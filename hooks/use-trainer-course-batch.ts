@@ -65,6 +65,13 @@ export function useTrainerCourseBatch(initial?: { programId?: string; batchId?: 
           if (initial?.batchId && payload.batches.some((row) => row.id === initial.batchId)) {
             return initial.batchId;
           }
+          // Keep a deep-linked batch (e.g. linked multi-course batch) instead of swapping to another roster.
+          if (current) {
+            return current;
+          }
+          if (initial?.batchId) {
+            return initial.batchId;
+          }
           return payload.batches[0]?.id ?? "";
         });
         setError(null);

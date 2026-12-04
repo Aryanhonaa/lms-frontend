@@ -1,4 +1,4 @@
-export type Role = "SUPER_ADMIN" | "ADMIN" | "TRAINER" | "TRAINEE" | "TEAM_LEAD";
+export type Role = "SUPER_ADMIN" | "ADMIN" | "TRAINER" | "TRAINEE" | "TEAM_LEAD" | "SALES_EXECUTIVE";
 
 export type ProgramStatus =
   | "DRAFT"

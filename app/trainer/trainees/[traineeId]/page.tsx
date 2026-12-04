@@ -1,34 +1,39 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { AlertTriangle, ArrowLeft, Headphones } from "lucide-react";
 import { CourseOutcomeBadge } from "@/components/course-outcome";
 import { SwotEditor } from "@/components/swot/swot-editor";
-import { AuditHistoryPanel } from "@/features/audits/audit-history-panel";
 import { TrainerShell } from "@/components/trainer-shell";
 import { ErrorState, LoadingState } from "@/components/ui/empty-state";
 import { ProgressBar } from "@/components/ui/progress-bar";
-import { ScopeSelect } from "@/components/ui/scope-select";
-import { UserAvatar } from "@/components/user-avatar";
+import { AuditHistoryPanel } from "@/features/audits/audit-history-panel";
+import { ProfileHeader } from "@/features/trainee-profile/profile-header";
+import {
+  ASSESSMENT_KINDS,
+  EmptyNote,
+  PROFILE_SECTIONS,
+  ProfileTabs,
+  RecordTable,
+  Section,
+  StatusPill,
+  isProfileSection,
+  kindLabel,
+  shortDate,
+  type ProfileRecordRow,
+  type ProfileSectionId,
+} from "@/features/trainee-profile/profile-ui";
 import { getTraineeAudits } from "@/lib/api/audits";
+import { ApiClientError } from "@/lib/api/client";
 import { getEnrollmentProgress } from "@/lib/api/enrollments";
 import { getTrainerSwot } from "@/lib/api/swot";
-import { ApiClientError } from "@/lib/api/client";
+import { primaryButtonClass, secondaryButtonClass } from "@/lib/ui/form-classes";
 import { useAuth } from "@/providers/auth-provider";
 import type { AuditTraineeSummary } from "@/types/audit";
 import type { ProgressView } from "@/types/progress";
 import type { SwotBatchOption, TrainerSwotView } from "@/types/swot";
-
-type Tab = "courses" | "swot" | "audits";
-
-function initialTab(value: string | null): Tab {
-  if (value === "swot" || value === "audits") {
-    return value;
-  }
-  return "courses";
-}
 
 type EnrollmentProgress = {
   enrollmentId: string;
@@ -38,236 +43,393 @@ type EnrollmentProgress = {
   progress: ProgressView;
 };
 
+type ProgressItem = ProgressView["items"][number];
+
+function where(item: ProgressItem): string {
+  return item.dayTitle ? `${item.weekTitle} · ${item.dayTitle}` : item.weekTitle;
+}
+
 function TraineeDetail() {
   const { user } = useAuth();
   const params = useParams<{ traineeId: string }>();
   const searchParams = useSearchParams();
-  const initialBatch = searchParams.get("batchId") ?? "";
-  const [tab, setTab] = useState<Tab>(initialTab(searchParams.get("tab")));
+  const [section, setSection] = useState<ProfileSectionId>(() =>
+    isProfileSection(searchParams.get("tab")) ? (searchParams.get("tab") as ProfileSectionId) : "courses",
+  );
   const [view, setView] = useState<TrainerSwotView | null>(null);
-  const [batchId, setBatchId] = useState(initialBatch);
-  const [courses, setCourses] = useState<EnrollmentProgress[]>([]);
-  const [audits, setAudits] = useState<AuditTraineeSummary | null>(null);
+  const [batchId, setBatchId] = useState(searchParams.get("batchId") ?? "");
+  const [courseState, setCourseState] = useState<{ key: string; rows: EnrollmentProgress[] } | null>(null);
+  const [auditState, setAuditState] = useState<{ key: string; data: AuditTraineeSummary | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!params.traineeId) {
-      return;
-    }
+    if (!params.traineeId) return;
     let cancelled = false;
     getTrainerSwot(params.traineeId, batchId || undefined)
       .then((payload) => {
-        if (cancelled) {
-          return;
-        }
+        if (cancelled) return;
         setView(payload);
         setError(null);
-        if (payload.batchId !== batchId) {
-          setBatchId(payload.batchId);
-        }
+        if (payload.batchId !== batchId) setBatchId(payload.batchId);
       })
       .catch((err: unknown) => {
-        if (!cancelled) {
-          setError(err instanceof ApiClientError ? err.message : "Unable to load trainee");
-        }
+        if (!cancelled) setError(err instanceof ApiClientError ? err.message : "Unable to load trainee");
       });
     return () => {
       cancelled = true;
     };
   }, [batchId, params.traineeId]);
 
-  const families = new Map<string, { id: string; name: string; swotBatchId: string; courses: SwotBatchOption[] }>();
-  for (const row of view?.batches ?? []) {
-    const id = row.rootBatchId || row.id;
-    const current = families.get(id);
-    if (current) {
-      current.courses.push(row);
-      if (row.id === id) {
-        current.swotBatchId = row.id;
+  const families = useMemo(() => {
+    const map = new Map<string, { id: string; name: string; swotBatchId: string; direct: boolean; courses: SwotBatchOption[] }>();
+    for (const row of view?.batches ?? []) {
+      const id = row.rootBatchId || row.id;
+      const current = map.get(id);
+      if (current) {
+        current.courses.push(row);
+        if (row.id === id) current.swotBatchId = row.id;
+      } else {
+        map.set(id, {
+          id,
+          name: row.rootBatchName || row.name,
+          swotBatchId: row.id,
+          direct: row.kind === "direct",
+          courses: [row],
+        });
       }
-    } else {
-      families.set(id, {
-        id,
-        name: row.rootBatchName || row.name,
-        swotBatchId: row.id,
-        courses: [row],
-      });
     }
-  }
-  const batchList = [...families.values()];
+    return [...map.values()];
+  }, [view?.batches]);
+
   const activeId = batchId || view?.batchId || "";
   const active =
-    batchList.find((family) => family.swotBatchId === activeId || family.courses.some((row) => row.id === activeId)) ??
-    batchList[0];
-  const courseKey = view?.batches.map((row) => row.enrollmentId).join(",") ?? "";
+    families.find((family) => family.swotBatchId === activeId || family.courses.some((row) => row.id === activeId)) ??
+    families[0];
+  const courseKey = active?.courses.map((row) => row.enrollmentId).join(",") ?? "";
 
   useEffect(() => {
-    if (!view || view.batches.length === 0) {
-      setCourses([]);
-      return;
-    }
+    if (!courseKey) return;
     let cancelled = false;
-    Promise.all(
-      view.batches.map((row) =>
-        getEnrollmentProgress(row.enrollmentId).catch(() => null),
-      ),
-    ).then((rows) => {
+    Promise.all(courseKey.split(",").map((id) => getEnrollmentProgress(id).catch(() => null))).then((rows) => {
       if (!cancelled) {
-        setCourses(rows.filter((row): row is EnrollmentProgress => row !== null));
+        setCourseState({ key: courseKey, rows: rows.filter((row): row is EnrollmentProgress => row !== null) });
       }
     });
     return () => {
       cancelled = true;
     };
-  }, [courseKey, view]);
+  }, [courseKey]);
 
+  const auditScope = active?.swotBatchId ?? "";
   useEffect(() => {
-    if (!params.traineeId || !batchId || tab !== "audits") {
-      return;
-    }
+    if (!params.traineeId || !auditScope) return;
     let cancelled = false;
-    getTraineeAudits(params.traineeId, batchId)
+    getTraineeAudits(params.traineeId, auditScope)
       .then((payload) => {
-        if (!cancelled) {
-          setAudits(payload);
-        }
+        if (!cancelled) setAuditState({ key: auditScope, data: payload });
       })
       .catch(() => {
-        if (!cancelled) {
-          setAudits(null);
-        }
+        if (!cancelled) setAuditState({ key: auditScope, data: null });
       });
     return () => {
       cancelled = true;
     };
-  }, [batchId, params.traineeId, tab]);
+  }, [auditScope, params.traineeId]);
 
-  if (!user) {
-    return null;
-  }
+  const courses = courseState?.key === courseKey ? courseState.rows : null;
+  const auditsReady = auditState?.key === auditScope;
+  const audits = auditsReady ? auditState.data : null;
+
+  const records = useMemo(() => {
+    const rows: Array<ProgressItem & { key: string; courseTitle: string; programId: string; enrollmentId: string }> = [];
+    for (const option of active?.courses ?? []) {
+      const record = courses?.find((row) => row.enrollmentId === option.enrollmentId);
+      for (const item of record?.progress.items ?? []) {
+        rows.push({
+          ...item,
+          key: `${option.enrollmentId}:${item.id}`,
+          courseTitle: option.programTitle,
+          programId: option.programId,
+          enrollmentId: option.enrollmentId,
+        });
+      }
+    }
+    return {
+      assessments: rows.filter((row) => ASSESSMENT_KINDS.has(row.kind)),
+      assignments: rows.filter((row) => row.kind === "ASSIGNMENT"),
+    };
+  }, [active?.courses, courses]);
+
+  const assessmentRows: ProfileRecordRow[] = records.assessments.map((row) => ({
+    key: row.key,
+    title: row.title,
+    kindLabel: kindLabel(row.kind),
+    courseTitle: row.courseTitle,
+    where: where(row),
+    status: row.status,
+    scoreLabel: row.score === null ? "—" : `${Math.round(row.score)}%`,
+    lastActivity: row.completedAt,
+  }));
+
+  const assignmentRows: ProfileRecordRow[] = records.assignments.map((row) => ({
+    key: row.key,
+    title: row.title,
+    courseTitle: row.courseTitle,
+    where: where(row),
+    status: row.status,
+    scoreLabel: row.score === null ? "—" : `${row.score} pts`,
+    lastActivity: row.completedAt,
+  }));
+
+  const stats = useMemo(() => {
+    const loaded = courses ?? [];
+    const progress =
+      loaded.length === 0 ? null : Math.round(loaded.reduce((sum, row) => sum + row.progress.overall.percent, 0) / loaded.length);
+    const scored = records.assessments.filter((row) => row.score !== null);
+    const avg = scored.length === 0 ? null : Math.round(scored.reduce((sum, row) => sum + (row.score ?? 0), 0) / scored.length);
+    const passed = records.assessments.filter((row) => row.status === "PASSED" || row.status === "COMPLETED").length;
+    const failed = records.assessments.filter((row) => row.status === "FAILED");
+    const awaiting = [...records.assessments, ...records.assignments].filter((row) => row.status === "PENDING_REVIEW");
+    const submitted = records.assignments.filter(
+      (row) => row.status === "COMPLETED" || row.status === "PASSED" || row.status === "PENDING_REVIEW" || row.status === "FAILED",
+    ).length;
+    return { progress, avg, passed, failed, awaiting, submitted };
+  }, [courses, records]);
+
+  if (!user) return null;
+
+  const multiCourse = (active?.courses.length ?? 0) > 1;
+  const primaryCourse = active?.courses[0];
+  const giveAssignmentHref =
+    view && active && !active.direct && primaryCourse
+      ? `/trainer/given-assignments/new?batchId=${active.swotBatchId}&traineeId=${view.trainee.id}&programId=${primaryCourse.programId}`
+      : view && active?.direct
+        ? `/trainer/given-assignments/new?scope=sales&traineeId=${view.trainee.id}`
+        : null;
+
+  const tabs = PROFILE_SECTIONS.map((item) => ({
+    id: item.id,
+    label: item.label,
+    count:
+      item.id === "assessments"
+        ? records.assessments.length
+        : item.id === "assignments"
+          ? records.assignments.length
+          : item.id === "audits"
+            ? audits?.summary.total
+            : item.id === "courses"
+              ? active?.courses.length
+              : undefined,
+  }));
 
   return (
-    <TrainerShell
-      title={view?.trainee.name ?? "Trainee"}
-      user={user}
-      crumbLabel={view?.trainee.name}
-      actions={
-        <Link href="/trainer/trainees" className="text-sm font-medium text-violet-700">
-          Back to trainees
-        </Link>
-      }
-    >
+    <TrainerShell title={view?.trainee.name ?? "Trainee"} user={user} crumbLabel={view?.trainee.name}>
+      <Link
+        href="/trainer/trainees"
+        className="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-violet-700 hover:text-violet-900"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        All trainees
+      </Link>
+
       {error ? <ErrorState message={error} /> : null}
-      {!view && !error ? <LoadingState label="Loading trainee..." /> : null}
+      {!view && !error ? <LoadingState label="Loading profile…" /> : null}
+
+      {view && !active ? <EmptyNote>This person isn&apos;t enrolled in any course you train yet.</EmptyNote> : null}
+
       {view && active ? (
-        <div className="space-y-6">
-          <section className="rounded-2xl bg-white ring-1 ring-slate-950/5">
-            <div className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex min-w-0 items-center gap-3">
-                <UserAvatar name={view.trainee.name} size="row" />
-                <div className="min-w-0">
-                  <p className="truncate font-semibold text-slate-900">{view.trainee.name}</p>
-                  <p className="truncate text-sm text-slate-500">{view.trainee.email}</p>
-                </div>
-              </div>
-              <div className="w-full min-w-0 sm:max-w-sm">
-                {batchList.length <= 1 ? (
-                  <div>
-                    <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">Batch</p>
-                    <p className="mt-1.5 text-base font-semibold text-slate-900">{active.name}</p>
-                    <p className="mt-0.5 text-xs text-slate-500">
-                      {active.courses.length} course{active.courses.length === 1 ? "" : "s"}
-                    </p>
-                  </div>
-                ) : (
-                  <ScopeSelect
-                    label="Batch"
-                    placeholder="Choose batch"
-                    value={active.swotBatchId}
-                    options={batchList.map((family) => {
-                      const sharedName = batchList.filter((row) => row.name === family.name).length > 1;
-                      return {
-                        id: family.swotBatchId,
-                        title: family.name,
-                        subtitle: `${family.courses.length} course${family.courses.length === 1 ? "" : "s"}`,
-                        meta: sharedName
-                          ? family.courses.length === 1
-                            ? family.courses[0]?.programTitle
-                            : undefined
-                          : undefined,
-                      };
-                    })}
-                    searchPlaceholder="Search batches…"
-                    emptyLabel="No batches match"
-                    onChange={setBatchId}
-                  />
-                )}
+        <div className="space-y-5">
+          <ProfileHeader
+            name={view.trainee.name}
+            email={view.trainee.email}
+            roleLabel={active.direct ? "Sales Executive" : "Batch trainee"}
+            roleTone={active.direct ? "sky" : "violet"}
+            scopeLine={`${active.direct ? "Direct enrollment" : active.name} · ${active.courses.length} course${
+              active.courses.length === 1 ? "" : "s"
+            }`}
+            batches={families.map((family) => ({
+              id: family.swotBatchId,
+              title: family.direct ? family.courses[0]?.programTitle ?? family.name : family.name,
+              subtitle: family.direct
+                ? "Direct enrollment"
+                : `${family.courses.length} course${family.courses.length === 1 ? "" : "s"}`,
+            }))}
+            batchId={active.swotBatchId}
+            onBatchChange={setBatchId}
+            actions={
+              <>
+                <button type="button" className={secondaryButtonClass} onClick={() => setSection("swot")}>
+                  Update SWOT
+                </button>
+                {giveAssignmentHref ? (
+                  <Link href={giveAssignmentHref} className={primaryButtonClass}>
+                    Give assignment
+                  </Link>
+                ) : null}
+              </>
+            }
+            stats={{
+              progress: stats.progress,
+              progressHint: multiCourse ? `Average across ${active.courses.length} courses` : primaryCourse?.programTitle,
+              avg: stats.avg,
+              passed: stats.passed,
+              assessmentsTotal: records.assessments.length,
+              failedCount: stats.failed.length,
+              submitted: stats.submitted,
+              assignmentsTotal: records.assignments.length,
+              auditsHint:
+                audits && audits.summary.total > 0
+                  ? `${audits.summary.total} audit${audits.summary.total === 1 ? "" : "s"}${
+                      audits.summary.averageScore === null ? "" : ` · avg ${Math.round(audits.summary.averageScore)}%`
+                    }`
+                  : undefined,
+            }}
+          />
+
+          {stats.failed.length > 0 || stats.awaiting.length > 0 ? (
+            <div className="flex items-start gap-3 rounded-2xl bg-amber-50 px-5 py-4 text-sm text-amber-900 ring-1 ring-amber-200">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <div className="space-y-1">
+                <p className="font-semibold">Needs attention</p>
+                {stats.awaiting.length > 0 ? (
+                  <p>
+                    {stats.awaiting.length} submission{stats.awaiting.length === 1 ? " is" : "s are"} waiting for your grade.{" "}
+                    <Link href="/trainer/grading" className="font-medium underline underline-offset-2">
+                      Open grading
+                    </Link>
+                  </p>
+                ) : null}
+                {stats.failed.length > 0 ? <p>Not passed: {stats.failed.map((row) => row.title).join(", ")}.</p> : null}
               </div>
             </div>
-          </section>
-
-          <div role="tablist" aria-label="Trainee record" className="flex gap-1 overflow-x-auto border-b border-slate-200">
-            {(
-              [
-                ["courses", "Courses"],
-                ["swot", "SWOT"],
-                ["audits", "Audits"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={tab === id}
-                onClick={() => setTab(id)}
-                className={`shrink-0 border-b-2 px-3 py-2 text-sm font-medium ${
-                  tab === id ? "border-violet-600 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-800"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {tab === "courses" ? (
-            <ul className="space-y-3">
-              {active.courses.map((option) => {
-                const record = courses.find((row) => row.enrollmentId === option.enrollmentId);
-                const percent = record ? Math.round(record.progress.overall.percent) : null;
-                return (
-                  <li key={option.enrollmentId} className="rounded-2xl bg-white px-5 py-4 ring-1 ring-slate-200">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <p className="font-medium text-slate-900">{option.programTitle}</p>
-                      </div>
-                      {record?.progress.course ? (
-                        <CourseOutcomeBadge course={record.progress.course} progress={percent ?? 0} />
-                      ) : null}
-                    </div>
-                    <div className="mt-4 flex items-center gap-3">
-                      <div className="h-2 flex-1">
-                        <ProgressBar value={percent ?? 0} tone="violet" size="md" />
-                      </div>
-                      <span className="w-12 text-right text-sm font-semibold text-slate-900">
-                        {percent === null ? "—" : `${percent}%`}
-                      </span>
-                    </div>
-                    <Link
-                      href={`/trainer/programs/${option.programId}/trainees/${option.enrollmentId}`}
-                      className="mt-3 inline-block text-sm font-medium text-violet-700"
-                    >
-                      Open course record
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
           ) : null}
 
-          {tab === "swot" ? (
-            <section className="rounded-2xl bg-white p-5 ring-1 ring-slate-200">
+          <ProfileTabs tabs={tabs} section={section} onChange={(id) => setSection(id as ProfileSectionId)} />
+
+          {section === "courses" ? (
+            <Section id="courses" title="Courses" description="Progress, current position, and outcome for each course.">
+              {courses === null ? <LoadingState label="Loading courses…" /> : null}
+              {courses !== null ? (
+                <ul className="grid gap-4 lg:grid-cols-2">
+                  {active.courses.map((option) => {
+                    const record = courses.find((row) => row.enrollmentId === option.enrollmentId);
+                    const progress = record?.progress;
+                    const percent = progress ? Math.round(progress.overall.percent) : null;
+                    const weeksDone =
+                      progress?.weekProgress.filter((week) => week.status === "COMPLETED" || week.percent >= 100).length ?? 0;
+                    return (
+                      <li key={option.enrollmentId} className="flex flex-col rounded-xl p-4 ring-1 ring-slate-200">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="font-semibold text-slate-900">{option.programTitle}</p>
+                            <p className="mt-0.5 text-xs text-slate-500">
+                              Enrolled {shortDate(record?.enrolledAt)}
+                              {progress?.course.lastActivityAt ? ` · last active ${shortDate(progress.course.lastActivityAt)}` : ""}
+                            </p>
+                          </div>
+                          {progress ? <CourseOutcomeBadge course={progress.course} progress={percent ?? 0} /> : null}
+                        </div>
+                        <div className="mt-4 flex items-center gap-3">
+                          <div className="h-2 flex-1">
+                            <ProgressBar value={percent ?? 0} tone="violet" size="md" />
+                          </div>
+                          <span className="w-12 text-right text-sm font-semibold text-slate-900 tabular-nums">
+                            {percent === null ? "—" : `${percent}%`}
+                          </span>
+                        </div>
+                        {progress ? (
+                          <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+                            <div>
+                              <dt className="text-xs text-slate-500">Weeks completed</dt>
+                              <dd className="font-medium text-slate-900">
+                                {weeksDone} of {progress.weekProgress.length}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt className="text-xs text-slate-500">Items completed</dt>
+                              <dd className="font-medium text-slate-900">
+                                {progress.overall.completedItems} of {progress.overall.completedItems + progress.overall.remainingItems}
+                              </dd>
+                            </div>
+                            <div className="col-span-2">
+                              <dt className="text-xs text-slate-500">Currently on</dt>
+                              <dd className="font-medium text-slate-900">
+                                {progress.currentActivity
+                                  ? `${progress.currentActivity.title} · ${progress.currentActivity.dayTitle ?? progress.currentActivity.weekTitle}`
+                                  : progress.course.courseStatus === "FINISHED"
+                                    ? "Course finished"
+                                    : "Not started yet"}
+                              </dd>
+                            </div>
+                            {progress.finalExam.configured ? (
+                              <div className="col-span-2">
+                                <dt className="text-xs text-slate-500">Final exam</dt>
+                                <dd className="flex flex-wrap items-center gap-2 font-medium text-slate-900">
+                                  <StatusPill status={progress.finalExam.status} />
+                                  {progress.finalExam.score !== null && progress.finalExam.score !== undefined
+                                    ? `${progress.finalExam.score}%`
+                                    : progress.finalExam.eligible
+                                      ? "Eligible to take"
+                                      : (progress.finalExam.reason ?? "Not eligible yet")}
+                                </dd>
+                              </div>
+                            ) : null}
+                          </dl>
+                        ) : (
+                          <p className="mt-4 text-sm text-slate-500">Course details aren&apos;t available.</p>
+                        )}
+                        <Link
+                          href={`/trainer/programs/${option.programId}/trainees/${option.enrollmentId}`}
+                          className="mt-4 self-start text-sm font-medium text-violet-700 hover:text-violet-900"
+                        >
+                          Open course record →
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
+            </Section>
+          ) : null}
+
+          {section === "assessments" ? (
+            <Section
+              id="assessments"
+              title="Quizzes & exams"
+              description="Best score and status for every quiz and exam."
+              aside={<span className="text-sm text-slate-500">{assessmentRows.length} total</span>}
+            >
+              {courses === null ? (
+                <LoadingState label="Loading results…" />
+              ) : (
+                <RecordTable rows={assessmentRows} showCourse={multiCourse} empty="No quizzes or exams on these courses yet." />
+              )}
+            </Section>
+          ) : null}
+
+          {section === "assignments" ? (
+            <Section
+              id="assignments"
+              title="Assignments"
+              description="Course assignment submissions and the points awarded."
+              aside={<span className="text-sm text-slate-500">{assignmentRows.length} total</span>}
+            >
+              {courses === null ? (
+                <LoadingState label="Loading assignments…" />
+              ) : (
+                <RecordTable rows={assignmentRows} showCourse={multiCourse} empty="No assignments on these courses yet." />
+              )}
+            </Section>
+          ) : null}
+
+          {section === "swot" ? (
+            <Section
+              id="swot"
+              title="SWOT"
+              description="One SWOT for this trainee across all batches and courses. Only trainers and admins can see it; each save keeps a version."
+            >
               <SwotEditor
-                key={`${view.batchId}:${view.latest?.id ?? "new"}`}
+                key={`${view.trainee.id}:${view.latest?.id ?? "new"}`}
                 traineeId={view.trainee.id}
                 batchId={view.batchId}
                 latest={view.latest}
@@ -276,20 +438,37 @@ function TraineeDetail() {
                   void getTrainerSwot(view.trainee.id, view.batchId).then(setView);
                 }}
               />
-            </section>
+            </Section>
           ) : null}
 
-          {tab === "audits" && audits ? (
-            <AuditHistoryPanel
-              key={`${view.trainee.id}:${active.swotBatchId}:${audits.summary.total}`}
-              traineeId={view.trainee.id}
-              traineeName={view.trainee.name}
-              batchId={active.swotBatchId}
-              batchName={active.name}
-              initial={audits}
-            />
+          {section === "audits" ? (
+            <Section
+              id="audits"
+              title="Audits"
+              description="Call and chat audits with scores and feedback."
+              aside={
+                audits && audits.summary.total > 0 ? (
+                  <span className="inline-flex items-center gap-1.5 text-sm text-slate-500">
+                    <Headphones className="h-3.5 w-3.5" />
+                    {audits.summary.callCount} call · {audits.summary.chatCount} chat
+                  </span>
+                ) : null
+              }
+            >
+              {!auditsReady ? <LoadingState label="Loading audits…" /> : null}
+              {auditsReady && audits ? (
+                <AuditHistoryPanel
+                  key={`${view.trainee.id}:${active.swotBatchId}:${audits.summary.total}`}
+                  traineeId={view.trainee.id}
+                  traineeName={view.trainee.name}
+                  batchId={active.swotBatchId}
+                  batchName={active.name}
+                  initial={audits}
+                />
+              ) : null}
+              {auditsReady && !audits ? <EmptyNote>Audits aren&apos;t available for this enrollment.</EmptyNote> : null}
+            </Section>
           ) : null}
-          {tab === "audits" && !audits ? <LoadingState label="Loading audits…" /> : null}
         </div>
       ) : null}
     </TrainerShell>
@@ -298,7 +477,7 @@ function TraineeDetail() {
 
 export default function TrainerTraineeDetailPage() {
   return (
-    <Suspense fallback={<p className="px-8 py-16 text-slate-500">Loading trainee…</p>}>
+    <Suspense fallback={<p className="px-8 py-16 text-slate-500">Loading profile…</p>}>
       <TraineeDetail />
     </Suspense>
   );

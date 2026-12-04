@@ -18,9 +18,11 @@ const STATUSES: Array<{ id: "" | GivenAssignmentStatus; label: string }> = [
 export function GivenAssignmentBoard({
   batchId,
   batchName,
+  showCreateAction = true,
 }: {
   batchId?: string;
   batchName?: string;
+  showCreateAction?: boolean;
 }) {
   const [rows, setRows] = useState<GivenAssignmentListItem[]>([]);
   const [status, setStatus] = useState<"" | GivenAssignmentStatus>("");
@@ -39,7 +41,7 @@ export function GivenAssignmentBoard({
       .then((payload) => {
         if (cancelled) return;
         setRows(
-          payload.assignments.filter((row) => row.batch.id === batchId && row.status !== "DRAFT"),
+          payload.assignments.filter((row) => row.batch?.id === batchId && row.status !== "DRAFT"),
         );
         setError(null);
       })
@@ -57,7 +59,7 @@ export function GivenAssignmentBoard({
   }, [batchId, status]);
 
   const items = useMemo(() => rows, [rows]);
-  const label = batchName || items[0]?.batch.name;
+  const label = batchName || items[0]?.batch?.name;
 
   return (
     <section className="rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] ring-1 ring-slate-950/5">
@@ -70,10 +72,12 @@ export function GivenAssignmentBoard({
               : "Give work to a batch or a few trainees without editing the course."}
           </p>
         </div>
-        <Link href={`/trainer/given-assignments/new${batchId ? `?batchId=${batchId}` : ""}`} className={primaryButtonClass}>
-          <Plus className="h-4 w-4" />
-          New assignment
-        </Link>
+        {showCreateAction ? (
+          <Link href={`/trainer/given-assignments/new${batchId ? `?batchId=${batchId}` : ""}`} className={primaryButtonClass}>
+            <Plus className="h-4 w-4" />
+            New assignment
+          </Link>
+        ) : null}
       </div>
       <div className="mt-4 flex flex-wrap gap-1.5">
         {STATUSES.map((item) => (

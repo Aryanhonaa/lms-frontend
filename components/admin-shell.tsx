@@ -31,6 +31,7 @@ import {
 import { SignOutButton } from "@/components/sign-out-button";
 import { UserAvatar } from "@/components/user-avatar";
 import { listAdminPrograms } from "@/lib/api/programs";
+import { pendingCourseRequestCount } from "@/lib/api/sales-executives";
 import { useAuth } from "@/providers/auth-provider";
 import type { ProgramSummary } from "@/types/program";
 
@@ -79,6 +80,7 @@ const SUPER_ADMIN_NAV: NavSection[] = [
       { href: "/admin/courses", label: "Courses", hint: "Published and in review", icon: BookOpen },
       { href: "/admin/given-assignments", label: "Trainer assignments", hint: "Tasks trainers have set", icon: ListChecks },
       { href: "/admin/approvals", label: "Material Approvals", hint: "Courses waiting for review", icon: ClipboardCheck },
+      { href: "/admin/course-requests", label: "Course Requests", hint: "Sales Executive course access", icon: ClipboardCheck },
       { href: "/admin/batch-tracker", label: "Batch Tracker", hint: "Runs, courses, and progress", icon: BarChart3 },
     ],
   },
@@ -97,6 +99,7 @@ const SUPER_ADMIN_NAV: NavSection[] = [
           { href: "/admin/users?role=TRAINER", label: "Trainers" },
           { href: "/admin/users?role=TRAINEE", label: "Trainees" },
           { href: "/admin/users?role=TEAM_LEAD", label: "Team Leads" },
+          { href: "/admin/users?role=SALES_EXECUTIVE", label: "Sales Executives" },
         ],
       },
     ],
@@ -164,6 +167,7 @@ const SUPER_ADMIN_ONLY_PREFIXES = [
   "/admin/announcements",
   "/admin/feedback",
   "/admin/certificates",
+  "/admin/course-requests",
 ];
 
 function isActivePath(pathname: string, href: string, exact?: boolean): boolean {
@@ -300,6 +304,7 @@ export function AdminShell({
   const [profileOpen, setProfileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [submitted, setSubmitted] = useState<ProgramSummary[]>([]);
+  const [pendingCourseRequests, setPendingCourseRequests] = useState(0);
   const navSections = user?.role === "ADMIN" ? ADMIN_NAV : SUPER_ADMIN_NAV;
 
   useEffect(() => {
@@ -353,6 +358,27 @@ export function AdminShell({
       cancelled = true;
     };
   }, [pathname]);
+
+  useEffect(() => {
+    if (user?.role !== "SUPER_ADMIN") {
+      return;
+    }
+    let cancelled = false;
+    pendingCourseRequestCount()
+      .then((payload) => {
+        if (!cancelled) {
+          setPendingCourseRequests(payload.count);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPendingCourseRequests(0);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname, user?.role]);
 
   const chromeValue = useMemo(() => ({ searchQuery, setSearchQuery }), [searchQuery]);
 
@@ -425,7 +451,13 @@ export function AdminShell({
                         roleFilter={roleFilter}
                         collapsed={collapsed}
                         usersOpen={usersOpen}
-                        approvalCount={item.href === "/admin/approvals" ? submitted.length : 0}
+                        approvalCount={
+                          item.href === "/admin/approvals"
+                            ? submitted.length
+                            : item.href === "/admin/course-requests"
+                              ? pendingCourseRequests
+                              : 0
+                        }
                         onToggleUsers={() => setUsersOpen((open) => !open)}
                       />
                     </li>

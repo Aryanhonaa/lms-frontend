@@ -14,7 +14,6 @@ const EMPTY: SwotFields = {
   opportunities: "",
   threats: "",
   notes: "",
-  sharedWithTrainee: false,
 };
 
 function BulletList({
@@ -97,8 +96,8 @@ function BulletList({
   );
 }
 
-function draftKey(traineeId: string, batchId: string) {
-  return `lms-swot-draft:${traineeId}:${batchId}`;
+function draftKey(traineeId: string) {
+  return `lms-swot-draft:${traineeId}`;
 }
 
 function fromVersion(version: SwotVersion | null): SwotFields {
@@ -111,7 +110,6 @@ function fromVersion(version: SwotVersion | null): SwotFields {
     opportunities: version.opportunities,
     threats: version.threats,
     notes: version.notes,
-    sharedWithTrainee: version.sharedWithTrainee,
   };
 }
 
@@ -141,20 +139,20 @@ export function SwotEditor({
 
   useEffect(() => {
     setHydrated(false);
-    const stored = window.localStorage.getItem(draftKey(traineeId, batchId));
+    const stored = window.localStorage.getItem(draftKey(traineeId));
     if (stored) {
       try {
-        const draft = JSON.parse(stored) as SwotFields;
-        setFields({ ...EMPTY, ...draft });
+        const { strengths, weaknesses, opportunities, threats, notes } = { ...EMPTY, ...(JSON.parse(stored) as Partial<SwotFields>) };
+        setFields({ strengths, weaknesses, opportunities, threats, notes });
         setHydrated(true);
         return;
       } catch {
-        window.localStorage.removeItem(draftKey(traineeId, batchId));
+        window.localStorage.removeItem(draftKey(traineeId));
       }
     }
     setFields(fromVersion(latest));
     setHydrated(true);
-  }, [batchId, latest, traineeId]);
+  }, [latest, traineeId]);
 
   useEffect(() => {
     if (!hydrated) {
@@ -162,11 +160,11 @@ export function SwotEditor({
     }
     const baseline = JSON.stringify(fromVersion(latest));
     if (JSON.stringify(fields) === baseline) {
-      window.localStorage.removeItem(draftKey(traineeId, batchId));
+      window.localStorage.removeItem(draftKey(traineeId));
       return;
     }
-    window.localStorage.setItem(draftKey(traineeId, batchId), JSON.stringify(fields));
-  }, [batchId, fields, hydrated, latest, traineeId]);
+    window.localStorage.setItem(draftKey(traineeId), JSON.stringify(fields));
+  }, [fields, hydrated, latest, traineeId]);
 
   useEffect(() => {
     if (!toast) {
@@ -207,7 +205,7 @@ export function SwotEditor({
         opportunities: swotPoints(fields.opportunities).join("\n"),
         threats: swotPoints(fields.threats).join("\n"),
       });
-      window.localStorage.removeItem(draftKey(traineeId, batchId));
+      window.localStorage.removeItem(draftKey(traineeId));
       setFields(fromVersion(result.swot));
       setToast("SWOT saved");
       setViewing(null);

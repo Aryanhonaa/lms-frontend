@@ -25,8 +25,27 @@ export default function AdminGivenAssignmentsPage() {
   }, []);
 
   const trainers = useMemo(() => [...new Set(rows.map((row) => row.createdBy.name))], [rows]);
-  const batches = useMemo(() => [...new Map(rows.map((row) => [row.batch.id, row.batch.name])).entries()], [rows]);
-  const visible = rows.filter((row) => (trainer ? row.createdBy.name === trainer : true) && (batch ? row.batch.id === batch : true));
+  const batches = useMemo(
+    () =>
+      [
+        ...new Map(
+          rows.map((row) => [
+            row.batch?.id ?? "sales-executives",
+            row.batch?.name ?? "Sales Executives",
+          ]),
+        ).entries(),
+      ],
+    [rows],
+  );
+  const visible = rows.filter(
+    (row) =>
+      (trainer ? row.createdBy.name === trainer : true) &&
+      (batch
+        ? batch === "sales-executives"
+          ? !row.batch
+          : row.batch?.id === batch
+        : true),
+  );
 
   return (
     <>
@@ -64,7 +83,7 @@ export default function AdminGivenAssignmentsPage() {
                   <Link href={`/admin/given-assignments/${row.id}`} className="hover:text-violet-700">{row.title}</Link>
                 </td>
                 <td className="px-4 py-3 text-slate-600">{row.createdBy.name}</td>
-                <td className="px-4 py-3 text-slate-600">{row.batch.name}</td>
+                <td className="px-4 py-3 text-slate-600">{row.batch?.name ?? "Sales Executives"}</td>
                 <td className="px-4 py-3 text-slate-600">{formatKathmandu(row.dueAt)}</td>
                 <td className="px-4 py-3 text-slate-600">{row.counts.submitted}/{row.counts.assigned} submitted · {row.counts.graded} graded</td>
               </tr>

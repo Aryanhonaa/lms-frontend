@@ -90,9 +90,14 @@ export default function MyTraineesPage() {
               {data.trainees.map((row) => (
                 <tr key={row.handoverId} className="hover:bg-slate-50/80">
                   <td className="px-5 py-3">
-                    <Link href={`/team-lead/trainees/${row.trainee.id}?batchId=${row.batch.id}`} className="font-medium text-slate-900 hover:text-violet-700">
-                      {row.trainee.name}
-                    </Link>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link href={`/team-lead/trainees/${row.trainee.id}?batchId=${row.batch.id}`} className="font-medium text-slate-900 hover:text-violet-700">
+                        {row.trainee.name}
+                      </Link>
+                      <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-800 ring-1 ring-sky-100">
+                        Handover
+                      </span>
+                    </div>
                     <p className="text-xs text-slate-500">{row.trainee.email}</p>
                   </td>
                   <td className="px-5 py-3 text-slate-700">{row.batch.name}</td>

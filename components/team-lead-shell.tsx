@@ -42,7 +42,7 @@ const NAV: Array<{ id: string; label: string; items: NavItem[] }> = [
     id: "people",
     label: "People & courses",
     items: [
-      { href: "/team-lead/trainees", label: "My Trainees", hint: "Journeys handed to you", icon: Users },
+      { href: "/team-lead/sales-executives", label: "Sales Executives", hint: "Handed over and self added", icon: Users },
       { href: "/team-lead/courses", label: "Courses", hint: "Read approved materials", icon: BookOpen },
     ],
   },
@@ -115,7 +115,9 @@ export function TeamLeadShell({
         <div className={`flex items-center gap-3 border-b border-slate-200/70 px-4 py-4 ${collapsed ? "lg:justify-center lg:px-3" : ""}`}>
           <AppLogoIcon size={40} />
           <div className={`min-w-0 ${collapsed ? "lg:hidden" : ""}`}>
-            <p className="truncate text-sm font-semibold tracking-tight text-slate-900">Learn Lab</p>
+            <p className="truncate text-sm font-semibold tracking-tight text-slate-900">
+              {user.teamName?.trim() || "Learn Lab"}
+            </p>
             <p className="mt-0.5 inline-flex items-center rounded-md bg-violet-100/80 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-violet-700 uppercase">
               Team Lead
             </p>
@@ -177,7 +179,12 @@ export function TeamLeadShell({
             <Menu className="h-5 w-5" />
           </button>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium text-slate-700">Read-only training record</p>
+            <p className="truncate text-sm font-medium text-slate-700">
+              {user.teamName?.trim() ? user.teamName.trim() : "Read-only training record"}
+            </p>
+            {user.teamName?.trim() ? (
+              <p className="truncate text-xs text-slate-500">Team Lead · read-only training record</p>
+            ) : null}
           </div>
           <NotificationBell role="team-lead" allHref="/team-lead" />
           <div className="relative" ref={profileRef}>
@@ -185,7 +192,9 @@ export function TeamLeadShell({
               <UserAvatar name={user.name} avatarUrl={user.avatarUrl} />
               <span className="hidden text-left sm:block">
                 <span className="block truncate text-sm font-medium text-slate-900">{user.name}</span>
-                <span className="block text-xs text-slate-500">{formatRoleLabel(user.role)}</span>
+                <span className="block truncate text-xs text-slate-500">
+                  {user.teamName?.trim() ? user.teamName.trim() : formatRoleLabel(user.role)}
+                </span>
               </span>
               <ChevronDown className="hidden h-4 w-4 text-slate-400 sm:block" />
             </button>
@@ -193,6 +202,9 @@ export function TeamLeadShell({
               <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-white p-3 shadow-xl ring-1 ring-slate-950/5">
                 <p className="px-2 text-sm font-medium">{user.name}</p>
                 <p className="px-2 text-xs text-slate-500">{user.email}</p>
+                {user.teamName?.trim() ? (
+                  <p className="mt-1 px-2 text-xs font-medium text-violet-700">{user.teamName.trim()}</p>
+                ) : null}
                 <p className="mt-1 flex items-center gap-1 px-2 text-xs text-slate-400"><User className="h-3.5 w-3.5" /> {formatRoleLabel(user.role)}</p>
                 <div className="mt-3 border-t border-slate-100 pt-2">
                   <SignOutButton className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-slate-600 hover:bg-slate-50">

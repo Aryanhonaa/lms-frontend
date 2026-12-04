@@ -136,7 +136,10 @@ export function ReviewDrawer({
   const writtenMax = questionGrades.reduce((sum, row) => sum + row.points, 0);
   const scorePercent = scoreLabel(target.kind, marks, maxMarks, questionGrades, objective);
   const name = target.item.trainee.name;
-  const batch = target.kind === "assignment" ? target.item.batch.name : (target.item.batch?.name ?? target.item.programTitle);
+  const batch =
+    target.kind === "assignment"
+      ? (target.item.batch?.name ?? "Sales Executives")
+      : (target.item.batch?.name ?? target.item.programTitle);
   const kindLabel = target.kind === "assignment" ? "Assignment" : "Quiz";
 
   async function saveGrade() {

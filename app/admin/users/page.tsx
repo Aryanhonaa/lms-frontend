@@ -39,6 +39,7 @@ const ROLE_BADGE: Record<string, string> = {
   TRAINER: "bg-sky-50 text-sky-800",
   TRAINEE: "bg-emerald-50 text-emerald-800",
   TEAM_LEAD: "bg-amber-50 text-amber-800",
+  SALES_EXECUTIVE: "bg-violet-50 text-violet-800",
 };
 
 function UsersDirectory() {

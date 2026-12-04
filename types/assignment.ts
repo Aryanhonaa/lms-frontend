@@ -82,7 +82,9 @@ export type TrainerAssignmentSummary = {
   programId: string;
   programTitle?: string;
   location: string;
+  assignedCount: number;
   submissionCount: number;
+  gradedCount: number;
   pendingReview: number;
   lifecycleStatus?: string;
 };

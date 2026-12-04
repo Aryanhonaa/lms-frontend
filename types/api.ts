@@ -23,9 +23,10 @@ export type AuthUser = {
   id: string;
   name: string;
   email: string;
-  role: "SUPER_ADMIN" | "ADMIN" | "TRAINER" | "TRAINEE" | "TEAM_LEAD";
+  role: "SUPER_ADMIN" | "ADMIN" | "TRAINER" | "TRAINEE" | "TEAM_LEAD" | "SALES_EXECUTIVE";
   avatarUrl?: string | null;
   createdAt: string;
+  teamName?: string | null;
 };
 
 export type LoginResponse = {

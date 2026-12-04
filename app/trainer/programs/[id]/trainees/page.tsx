@@ -106,6 +106,7 @@ export default function ProgramTraineesPage() {
   const canEnroll = program ? programAllowsEnrollment(program.status) : false;
   const batches = batchState?.batches ?? [];
   const membersOf = (batchId: string) => (trainees ?? []).filter((row) => row.batch?.id === batchId);
+  const directLearners = (trainees ?? []).filter((row) => !row.batch);
 
   return (
     <TrainerShell
@@ -143,6 +144,22 @@ export default function ProgramTraineesPage() {
           title="No batches yet"
           description="Create a named run such as September 2026, then enroll trainees into that batch. You do not need to recreate the course."
         />
+      ) : null}
+
+      {directLearners.length > 0 && program ? (
+        <section className="mb-6 rounded-2xl bg-white p-5 ring-1 ring-slate-950/5">
+          <h2 className="text-sm font-medium uppercase tracking-wide text-slate-500">On this course</h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Sales Executives enrolled in this course. Progress, quizzes, exams, and assignments are on their record.
+          </p>
+          <div className="mt-4">
+            <TraineeList
+              rows={directLearners}
+              programId={program.id}
+              onRemove={(row) => setRemoveTarget({ enrollmentId: row.enrollmentId, name: row.trainee.name })}
+            />
+          </div>
+        </section>
       ) : null}
 
       {batches.length > 0 ? (

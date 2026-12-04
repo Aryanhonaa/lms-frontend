@@ -148,7 +148,7 @@ export default function TraineeGivenAssignmentPage() {
                 {detail.assignment.title}
               </h1>
               <p className="mt-2 text-sm text-slate-500">
-                {detail.assignment.batch.name}
+                {detail.assignment.batch?.name ?? detail.assignment.program?.title ?? "Assignment"}
                 {detail.assignment.program?.title ? ` · ${detail.assignment.program.title}` : ""}
                 {" · "}
                 Due {formatKathmandu(detail.assignment.dueAt)}

@@ -185,10 +185,12 @@ export default function TrainerAssessmentDetailPage() {
   const urlProgramId = searchParams.get("programId") ?? "";
   const urlBatchId = searchParams.get("batchId") ?? "";
   const openParam = searchParams.get("open") ?? "";
+  const attemptParam = searchParams.get("attemptId") ?? "";
   const fromGrading = searchParams.get("from") === "grading";
   const focusAnswers = searchParams.get("focus") === "answers";
   const autoOpenedRef = useRef(false);
   const scrollToRef = useRef<string | null>(null);
+  const [missingOpen, setMissingOpen] = useState(false);
   const [resolvedProgramId, setResolvedProgramId] = useState(urlProgramId);
   const filters = useTrainerCourseBatch({
     programId: urlProgramId || resolvedProgramId || undefined,
@@ -227,11 +229,12 @@ export default function TrainerAssessmentDetailPage() {
   }, [params.id, urlProgramId]);
 
   useEffect(() => {
-    if (!params.id || !filters.ready || !filters.programId || !filters.batchId) {
+    const batchId = urlBatchId || filters.batchId;
+    if (!params.id || !filters.ready || !filters.programId || !batchId) {
       return;
     }
     let cancelled = false;
-    getTrainerAssessment(params.id, { programId: filters.programId, batchId: filters.batchId })
+    getTrainerAssessment(params.id, { programId: filters.programId, batchId })
       .then((data) => {
         if (!cancelled) {
           setPayload(data);
@@ -244,9 +247,13 @@ export default function TrainerAssessmentDetailPage() {
           if (target) {
             autoOpenedRef.current = true;
             scrollToRef.current = target.enrollmentId;
+            setMissingOpen(false);
             setFilter(target.latest?.needsReview ? "needs" : "all");
             setOpenId(target.enrollmentId);
             return;
+          }
+          if (openParam) {
+            setMissingOpen(true);
           }
           setFilter((current) =>
             focusAnswers ? "all" : (current ?? ((data.summary.needsReviewCount ?? 0) > 0 ? "needs" : "all")),
@@ -261,7 +268,7 @@ export default function TrainerAssessmentDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [params.id, filters.ready, filters.programId, filters.batchId, reloadKey, openParam, focusAnswers]);
+  }, [params.id, filters.ready, filters.programId, filters.batchId, urlBatchId, reloadKey, openParam, focusAnswers]);
 
   useEffect(() => {
     if (!payload || !focusAnswers) {
@@ -403,17 +410,61 @@ export default function TrainerAssessmentDetailPage() {
     if (!confirmDiscard()) {
       return;
     }
+    autoOpenedRef.current = false;
+    setMissingOpen(false);
     filters.setBatchId(batchId);
     const next = new URLSearchParams();
     if (filters.programId) {
       next.set("programId", filters.programId);
     }
     next.set("batchId", batchId);
+    if (openParam) {
+      next.set("open", openParam);
+    }
+    if (attemptParam) {
+      next.set("attemptId", attemptParam);
+    }
     if (fromGrading) {
       next.set("from", "grading");
     }
     router.replace(`${pathname}?${next.toString()}`);
   }
+
+  const questions = payload?.assessment.questions ?? [];
+  const writtenCount = payload?.assessment.writtenQuestionCount ?? 0;
+  const activeFilter = filter ?? "all";
+  const visible = roster.filter((row) => matchesFilter(row, activeFilter));
+  const selectedRow = visible.find((row) => row.enrollmentId === openId) ?? null;
+  const selectedLatest = useMemo(() => {
+    if (!selectedRow) {
+      return null;
+    }
+    if (attemptParam) {
+      const pinned = payload?.attempts.find(
+        (row) => row.id === attemptParam && row.enrollmentId === selectedRow.enrollmentId,
+      );
+      if (pinned) {
+        return {
+          id: pinned.id,
+          attemptNumber: pinned.attemptNumber,
+          status: pinned.status,
+          score: pinned.score,
+          passed: pinned.passed,
+          needsReview: pinned.needsReview,
+          gradedAt: selectedRow.latest?.id === pinned.id ? selectedRow.latest.gradedAt : null,
+          gradedBy: selectedRow.latest?.id === pinned.id ? selectedRow.latest.gradedBy : null,
+          startedAt: pinned.startedAt,
+          submittedAt: pinned.submittedAt,
+          answers: pinned.answers ?? [],
+        };
+      }
+    }
+    return selectedRow.latest ?? null;
+  }, [selectedRow, attemptParam, payload?.attempts]);
+  const selectedNext = selectedRow ? nextInQueue(selectedRow.enrollmentId) : null;
+  const queueLeft = roster.filter(
+    (item) => item.latest?.needsReview && item.enrollmentId !== selectedRow?.enrollmentId,
+  ).length;
 
   if (!user) {
     return null;
@@ -421,22 +472,12 @@ export default function TrainerAssessmentDetailPage() {
 
   const selectedBatch = filters.batches.find((row) => row.id === filters.batchId);
   const loadError = error ?? filters.error;
-  const questions = payload?.assessment.questions ?? [];
-  const writtenCount = payload?.assessment.writtenQuestionCount ?? 0;
-  const activeFilter = filter ?? "all";
-  const visible = roster.filter((row) => matchesFilter(row, activeFilter));
   const tabs: Array<{ id: RosterFilter; label: string; count: number }> = [
     { id: "all", label: "All", count: counts.all },
     ...(writtenCount > 0 ? [{ id: "needs" as const, label: "Needs grading", count: counts.needs }] : []),
     { id: "graded", label: writtenCount > 0 ? "Graded" : "Submitted", count: counts.graded },
     { id: "none", label: "Not submitted", count: counts.none },
   ];
-  const selectedRow = visible.find((row) => row.enrollmentId === openId) ?? null;
-  const selectedLatest = selectedRow?.latest ?? null;
-  const selectedNext = selectedRow ? nextInQueue(selectedRow.enrollmentId) : null;
-  const queueLeft = roster.filter(
-    (item) => item.latest?.needsReview && item.enrollmentId !== selectedRow?.enrollmentId,
-  ).length;
 
   return (
     <TrainerShell title={payload?.assessment.title ?? "Quiz"} user={user} crumbLabel={payload?.assessment.title}>
@@ -581,6 +622,17 @@ export default function TrainerAssessmentDetailPage() {
             id="trainee-answers"
             className="scroll-mt-24 overflow-hidden rounded-2xl bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_24px_rgba(15,23,42,0.05)] ring-1 ring-slate-950/5"
           >
+            {missingOpen ? (
+              <div className="border-b border-amber-100 bg-amber-50 px-5 py-3 text-sm text-amber-950">
+                That submission isn&apos;t in the batch selected above. Switch batch, or go back to Grading and open
+                Review again.
+                {fromGrading ? (
+                  <Link href="/trainer/grading" className="ml-2 font-medium underline underline-offset-2">
+                    Back to grading
+                  </Link>
+                ) : null}
+              </div>
+            ) : null}
             {roster.length === 0 ? (
               <div className="p-5">
                 <EmptyState
@@ -594,7 +646,11 @@ export default function TrainerAssessmentDetailPage() {
                   <>
                     <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-500" />
                     <p className="mt-2 text-sm font-medium text-slate-900">All caught up</p>
-                    <p className="mt-1 text-sm text-slate-500">No written answers are waiting for your grade.</p>
+                    <p className="mt-1 text-sm text-slate-500">
+                      {missingOpen
+                        ? "No written answers are waiting in this batch."
+                        : "No written answers are waiting for your grade."}
+                    </p>
                   </>
                 ) : (
                   <p className="text-sm text-slate-500">No trainees match this filter.</p>
@@ -830,7 +886,7 @@ function ScorePicker({
     const half = Math.floor(max / 2);
     return (
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Score</span>
+        <span className="text-xs font-semibold uppercase tracking-wide text-slate-700">Score</span>
         <input
           type="number"
           min={0}
@@ -847,7 +903,7 @@ function ScorePicker({
             valid ? "ring-slate-200 focus:ring-violet-400" : "ring-red-300 focus:ring-red-400"
           }`}
         />
-        <span className="text-xs text-slate-400">out of {max}</span>
+        <span className="text-xs text-slate-500">out of {max}</span>
         {[
           { label: "None", points: 0 },
           { label: "Half", points: half },
@@ -877,7 +933,7 @@ function ScorePicker({
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Score</span>
+      <span className="text-xs font-semibold uppercase tracking-wide text-slate-700">Score</span>
       <div role="group" aria-label={`Score out of ${max}`} className="flex flex-wrap gap-1">
         {Array.from({ length: max + 1 }, (_, points) => {
           const active = raw === String(points);
@@ -902,7 +958,7 @@ function ScorePicker({
           );
         })}
       </div>
-      <span className="text-xs text-slate-400">out of {max}</span>
+      <span className="text-xs text-slate-500">out of {max}</span>
     </div>
   );
 }
@@ -1034,7 +1090,26 @@ function AttemptPaper({
     [attempt.answers],
   );
   const paperQuestions = answerMap.size > 0 ? questions.filter((question) => answerMap.has(question.id)) : questions;
-  const writtenQuestions = paperQuestions.filter((question) => question.type === "WRITTEN");
+  const writtenQuestions = useMemo(() => {
+    const typed = paperQuestions.filter((question) => question.type === "WRITTEN");
+    if (typed.length > 0) {
+      return typed;
+    }
+    // Fall back to answers that still need a mark if question types no longer say WRITTEN.
+    return attempt.answers
+      .filter((answer) => answer.needsReview || Boolean(answer.textAnswer?.trim()))
+      .map((answer) => {
+        const question = questions.find((entry) => entry.id === answer.questionId);
+        return {
+          id: answer.questionId,
+          type: "WRITTEN" as const,
+          prompt: question?.prompt ?? "Written answer",
+          points: question?.points ?? 0,
+          modelAnswer: question?.modelAnswer,
+          options: question?.options ?? [],
+        };
+      });
+  }, [paperQuestions, attempt.answers, questions]);
   const choiceQuestions = paperQuestions.filter((question) => question.type !== "WRITTEN");
   const [initialDrafts] = useState<Record<string, GradeDraft>>(() =>
     Object.fromEntries(
@@ -1391,6 +1466,15 @@ function AttemptPaper({
       ) : null}
       {showHelp ? <ShortcutHelp /> : null}
 
+      {writtenQuestions.length === 0 ? (
+        <div className="rounded-xl bg-slate-50 px-4 py-8 text-center ring-1 ring-slate-200">
+          <p className="text-sm font-medium text-slate-900">No written answers on this paper</p>
+          <p className="mt-1 text-sm text-slate-500">
+            Multiple-choice was marked automatically. If this trainee still appears under Grading, refresh that page.
+          </p>
+        </div>
+      ) : null}
+
       <ol className="grid gap-4">
         {writtenQuestions.map((question, index) => {
           const answer = answerMap.get(question.id);
@@ -1426,7 +1510,7 @@ function AttemptPaper({
                 >
                   {graded ? <Check className="h-3.5 w-3.5" /> : index + 1}
                 </span>
-                <p className="min-w-0 flex-1 whitespace-pre-line text-sm font-medium text-slate-900">
+                <p className="min-w-0 flex-1 whitespace-pre-line text-[15px] font-semibold leading-6 text-slate-900">
                   {question.prompt}
                 </p>
                 <span
@@ -1438,26 +1522,30 @@ function AttemptPaper({
                 </span>
               </div>
 
-              <div className={`grid gap-4 px-4 py-4 ${guide ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,19rem)]" : ""}`}>
+              <div className={`grid gap-4 bg-slate-50/60 px-4 py-4 ${guide ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,19rem)]" : ""}`}>
                 <div className="min-w-0">
-                  <p className="flex items-baseline gap-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                    Answer
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-700">Trainee&apos;s answer</p>
                     {hasText ? (
-                      <span className="font-normal normal-case tracking-normal text-slate-400">
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 tabular-nums">
                         {words} word{words === 1 ? "" : "s"}
                       </span>
                     ) : null}
-                  </p>
+                  </div>
                   {hasText ? (
                     <>
-                      <div className={`relative mt-1.5 ${collapsed ? "max-h-56 overflow-hidden" : ""}`}>
+                      <div
+                        className={`relative mt-2 rounded-lg border-l-4 border-violet-500 bg-white px-4 py-3 shadow-sm ring-1 ring-slate-200 ${
+                          collapsed ? "max-h-64 overflow-hidden" : ""
+                        }`}
+                      >
                         <HighlightedText
                           text={text}
                           terms={terms}
-                          className="max-w-prose text-sm leading-6 text-slate-800"
+                          className="max-w-prose text-[15px] leading-7 text-slate-900"
                         />
                         {collapsed ? (
-                          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-white via-white/85 to-transparent" />
+                          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 rounded-b-lg bg-gradient-to-t from-white via-white/90 to-transparent" />
                         ) : null}
                       </div>
                       {long || roomy ? (
@@ -1476,13 +1564,15 @@ function AttemptPaper({
                       ) : null}
                     </>
                   ) : (
-                    <p className="mt-1.5 text-sm italic text-slate-400">No answer written — scored 0 automatically</p>
+                    <p className="mt-2 rounded-lg bg-slate-50 px-4 py-3 text-sm italic text-slate-500 ring-1 ring-slate-200">
+                      No answer written — scored 0 automatically
+                    </p>
                   )}
                 </div>
                 {guide ? <MarkingGuide modelAnswer={guide} terms={terms} covered={covered} /> : null}
               </div>
 
-              <div className="grid gap-3 border-t border-slate-100 bg-slate-50/70 px-4 py-3">
+              <div className="grid gap-3 border-t border-slate-200 bg-white px-4 py-3">
                 <ScorePicker
                   question={question}
                   value={draft.points}
@@ -1632,20 +1722,27 @@ function AttemptPaper({
             <div className="min-h-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:overflow-hidden">
               <div key={readerQuestion.id} className="px-5 py-6 sm:px-10 lg:min-h-0 lg:overflow-y-auto">
                 <div className="mx-auto max-w-prose">
-                  <p className="whitespace-pre-line text-sm font-medium leading-6 text-slate-500">
+                  <p className="whitespace-pre-line text-[15px] font-semibold leading-6 text-slate-900">
                     {readerQuestion.prompt}
                   </p>
-                  <p className="mt-5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                    {traineeName}&apos;s answer · {countWords(readerText)} word{countWords(readerText) === 1 ? "" : "s"}
-                  </p>
+                  <div className="mt-6 flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-700">{traineeName}&apos;s answer</p>
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 tabular-nums">
+                      {countWords(readerText)} word{countWords(readerText) === 1 ? "" : "s"}
+                    </span>
+                  </div>
                   {readerText.trim() ? (
-                    <HighlightedText
-                      text={readerText}
-                      terms={readerTerms}
-                      className={`mt-2 text-slate-800 ${READER_SIZES[readerSize]}`}
-                    />
+                    <div className="mt-2 rounded-lg border-l-4 border-violet-500 bg-white px-5 py-4 shadow-sm ring-1 ring-slate-200">
+                      <HighlightedText
+                        text={readerText}
+                        terms={readerTerms}
+                        className={`text-slate-900 ${READER_SIZES[readerSize]}`}
+                      />
+                    </div>
                   ) : (
-                    <p className="mt-2 italic text-slate-400">No answer written (scored 0 automatically)</p>
+                    <p className="mt-2 rounded-lg bg-slate-50 px-4 py-3 italic text-slate-500 ring-1 ring-slate-200">
+                      No answer written (scored 0 automatically)
+                    </p>
                   )}
                 </div>
               </div>

@@ -24,6 +24,7 @@ export default function TrainerTraineesPage() {
   const searchParams = useSearchParams();
   const swotTrainee = searchParams.get("swot");
   const swotBatch = searchParams.get("batchId");
+  const view = (searchParams.get("view") as "all" | "batch" | "sales" | null) ?? "all";
   // SWOT links also pass batchId; only treat it as a filter when SWOT is not open.
   const batchFilter = swotTrainee ? "" : (searchParams.get("batchId") ?? "");
 
@@ -44,21 +45,31 @@ export default function TrainerTraineesPage() {
   useEffect(() => {
     let cancelled = false;
     setTrainees(null);
-    listTrainerTrainees(batchFilter || undefined)
+    const requestBatchId =
+      view === "sales" ? "direct" : view === "batch" ? batchFilter || undefined : undefined;
+    listTrainerTrainees(requestBatchId)
       .then((payload) => {
         if (cancelled) {
           return;
         }
         const nextBatches = payload.batches ?? [];
         setBatches(nextBatches);
-        // Default to one batch so the roster is never "all batches" on first load.
-        if (!batchFilter && !swotTrainee && nextBatches[0]) {
-          const next = new URLSearchParams();
+        if (view === "batch" && !batchFilter && !swotTrainee && nextBatches[0]) {
+          const next = new URLSearchParams(searchParams.toString());
+          next.set("view", "batch");
           next.set("batchId", nextBatches[0].id);
           router.replace(`${pathname}?${next.toString()}`);
           return;
         }
-        setTrainees(payload.trainees);
+        let nextTrainees = payload.trainees;
+        if (view === "all") {
+          // already all
+        } else if (view === "batch") {
+          nextTrainees = payload.trainees.filter((row) => Boolean(row.batch || row.batchFamily));
+        } else if (view === "sales") {
+          nextTrainees = payload.trainees.filter((row) => !row.batch && !row.batchFamily);
+        }
+        setTrainees(nextTrainees);
         setCounts(payload.counts);
         setError(null);
       })
@@ -70,7 +81,7 @@ export default function TrainerTraineesPage() {
     return () => {
       cancelled = true;
     };
-  }, [batchFilter, pathname, router, swotTrainee]);
+  }, [batchFilter, pathname, router, searchParams, swotTrainee, view]);
 
   const people = useMemo(() => {
     const grouped = new Map<
@@ -82,7 +93,10 @@ export default function TrainerTraineesPage() {
       }
     >();
     for (const row of trainees ?? []) {
-      const batchName = row.batchFamily?.name ?? row.batch?.name ?? "No batch";
+      const batchName =
+        row.batchFamily?.name ??
+        row.batch?.name ??
+        (row.trainee.role === "SALES_EXECUTIVE" || !row.batch ? "Direct Enrollment" : "No batch");
       const current = grouped.get(row.trainee.id);
       if (current) {
         current.rows.push(row);
@@ -100,8 +114,18 @@ export default function TrainerTraineesPage() {
     return [...grouped.values()];
   }, [trainees]);
 
+  function onViewChange(nextView: "all" | "batch" | "sales") {
+    const next = new URLSearchParams();
+    next.set("view", nextView);
+    if (nextView === "batch" && batchFilter) {
+      next.set("batchId", batchFilter);
+    }
+    router.replace(`${pathname}?${next.toString()}`);
+  }
+
   function onBatchChange(nextBatchId: string) {
     const next = new URLSearchParams();
+    next.set("view", "batch");
     if (nextBatchId) {
       next.set("batchId", nextBatchId);
     }
@@ -130,21 +154,41 @@ export default function TrainerTraineesPage() {
         <p className="text-xs font-semibold tracking-[0.16em] text-violet-600 uppercase">Roster</p>
         <h1 className="mt-1 text-xl font-semibold text-slate-900">Trainees</h1>
         <p className="mt-1 text-sm text-slate-500">
-          People enrolled in batches you created or are assigned to.
+          Batch trainees and Sales Executives assigned to you.
         </p>
-        <div className="mt-5 max-w-md">
-          <ScopeSelect
-            label="Batch"
-            placeholder={batches.length ? "Choose batch" : "No batches available"}
-            value={batchFilter || batches[0]?.id || ""}
-            options={batchOptions}
-            disabled={batches.length === 0}
-            loading={trainees === null && !error && batches.length === 0}
-            searchPlaceholder="Search batches…"
-            emptyLabel={batches.length ? "No batches match" : "No batches available"}
-            onChange={onBatchChange}
-          />
+        <div className="mt-5 flex flex-wrap gap-2">
+          {(
+            [
+              ["all", "All"],
+              ["batch", "Batch Trainees"],
+              ["sales", "Sales Executives"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className={`rounded-full px-3 py-1.5 text-sm ${view === id ? "bg-violet-600 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200"}`}
+              onClick={() => onViewChange(id)}
+            >
+              {label}
+            </button>
+          ))}
         </div>
+        {view === "batch" ? (
+          <div className="mt-4 max-w-md">
+            <ScopeSelect
+              label="Batch"
+              placeholder={batches.length ? "Choose batch" : "No batches available"}
+              value={batchFilter || batches[0]?.id || ""}
+              options={batchOptions}
+              disabled={batches.length === 0}
+              loading={trainees === null && !error && batches.length === 0}
+              searchPlaceholder="Search batches…"
+              emptyLabel={batches.length ? "No batches match" : "No batches available"}
+              onChange={onBatchChange}
+            />
+          </div>
+        ) : null}
       </section>
 
       {error ? <ErrorState message={error} /> : null}
@@ -223,7 +267,14 @@ export default function TrainerTraineesPage() {
                     className="cursor-pointer hover:bg-slate-50"
                   >
                     <td className="px-5 py-3" data-copy={`${person.trainee.name} / ${person.trainee.email}`}>
-                      <p className="font-medium text-slate-900">{person.trainee.name}</p>
+                      <p className="flex flex-wrap items-center gap-2 font-medium text-slate-900">
+                        {person.trainee.name}
+                        {person.trainee.role === "SALES_EXECUTIVE" ? (
+                          <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-violet-700 uppercase">
+                            Sales Executive
+                          </span>
+                        ) : null}
+                      </p>
                       <p className="text-xs text-slate-500">{person.trainee.email}</p>
                     </td>
                     <td className="px-5 py-3 text-slate-700" data-copy={batchLabel}>

@@ -4,7 +4,6 @@ export type SwotFields = {
   opportunities: string;
   threats: string;
   notes: string;
-  sharedWithTrainee: boolean;
 };
 
 export type SwotVersion = SwotFields & {
@@ -27,6 +26,7 @@ export type SwotBatchOption = {
   enrollmentId: string;
   rootBatchId?: string;
   rootBatchName?: string;
+  kind?: "batch" | "direct";
 };
 
 export type TrainerSwotView = {
@@ -45,11 +45,6 @@ export type SwotStatusRow = {
 
 export type AdminSwotView = {
   trainee: { id: string; name: string; email: string };
-  batches: Array<{
-    batchId: string;
-    batchName: string;
-    programTitle: string;
-    latest: SwotVersion;
-    history: SwotVersion[];
-  }>;
+  latest: SwotVersion | null;
+  history: SwotVersion[];
 };

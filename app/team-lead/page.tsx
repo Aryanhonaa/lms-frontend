@@ -32,7 +32,7 @@ export default function TeamLeadDashboardPage() {
   return (
     <TeamLeadShell title="Dashboard" user={user} hideHeader>
       <div className="mb-6">
-        <p className="text-sm text-slate-500">Welcome back</p>
+        <p className="text-sm text-slate-500">Welcome back{user.teamName?.trim() ? ` · ${user.teamName.trim()}` : ""}</p>
         <h1 className="mt-1 text-[1.65rem] font-semibold tracking-tight text-slate-900">{user.name.split(" ")[0]}</h1>
         <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-500">
           Trainees appear here after training hands them over. You can read their full journey and approved course materials. Nothing here can be graded or edited.
@@ -85,7 +85,7 @@ export default function TeamLeadDashboardPage() {
           <BookOpen className="h-5 w-5 text-violet-600" />
           <span>
             <span className="block font-medium">Browse approved courses</span>
-            <span className="text-sm text-slate-500">Lessons, videos, files, and quiz questions. Read only.</span>
+            <span className="text-sm text-slate-500">Lessons, videos, and files. Quizzes stay hidden. Read only.</span>
           </span>
         </span>
         <ArrowRight className="h-4 w-4 text-slate-400" />

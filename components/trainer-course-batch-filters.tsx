@@ -52,10 +52,13 @@ export function TrainerCourseBatchFilters({
           id="trainer-batch"
           className={`${fieldClass} mt-1 font-normal normal-case`}
           value={batchId}
-          disabled={batches.length === 0}
+          disabled={batches.length === 0 && !batchId}
           onChange={(event) => onBatchChange(event.target.value)}
         >
-          {batches.length === 0 ? <option value="">No batches</option> : null}
+          {batches.length === 0 && !batchId ? <option value="">No batches</option> : null}
+          {batchId && !batches.some((batch) => batch.id === batchId) ? (
+            <option value={batchId}>Selected batch</option>
+          ) : null}
           {batches.map((batch) => (
             <option key={batch.id} value={batch.id}>
               {batch.name}

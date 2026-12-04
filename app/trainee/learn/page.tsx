@@ -7,10 +7,7 @@ import { TraineeCourseFilters } from "@/components/trainee-course-filters";
 import { TraineeShell } from "@/components/trainee-shell";
 import { LearnWorkspace } from "@/features/learning/learn-workspace";
 import { useTraineeEnrollment } from "@/hooks/use-trainee-enrollment";
-import { SwotReadGrid, relativeSwotTime } from "@/components/swot/swot-grid";
-import { getMySwot } from "@/lib/api/swot";
 import { getTraineeLearnView } from "@/lib/api/learning";
-import type { SwotVersion } from "@/types/swot";
 import { ApiClientError } from "@/lib/api/client";
 import {
   courseOptionsFromEnrollments,
@@ -41,26 +38,6 @@ function LearnClient() {
   });
   const [view, setView] = useState<LearnView | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [sharedSwot, setSharedSwot] = useState<SwotVersion[]>([]);
-
-  useEffect(() => {
-    let cancelled = false;
-    getMySwot()
-      .then((payload) => {
-        if (!cancelled) {
-          setSharedSwot(payload.swots);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setSharedSwot([]);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   function replaceScope(programId: string, batchId: string, keepItem: boolean) {
     const params = new URLSearchParams();
     params.set("programId", programId);
@@ -213,21 +190,6 @@ function LearnClient() {
           </div>
         </div>
       ) : null}
-      {sharedSwot
-        .filter((swot) => !filters.batchId || swot.batchId === filters.batchId)
-        .map((swot) => (
-          <details key={swot.id} className="mx-4 mt-4 rounded-2xl border border-slate-200 bg-white md:mx-8">
-            <summary className="cursor-pointer list-none px-4 py-3 text-sm font-semibold text-slate-900">
-              Feedback · {swot.batchName}
-              <span className="mt-0.5 block text-xs font-normal text-slate-500">
-                Read only · {swot.author.name} · {relativeSwotTime(swot.createdAt)}
-              </span>
-            </summary>
-            <div className="px-4 pb-4">
-              <SwotReadGrid value={swot} hideNotes />
-            </div>
-          </details>
-        ))}
       {view ? (
         <LearnWorkspace
           view={view}

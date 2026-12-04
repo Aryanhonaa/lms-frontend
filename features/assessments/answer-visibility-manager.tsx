@@ -229,7 +229,7 @@ export function AnswerVisibilityManager() {
         id: assessment.id,
         title: assessment.title,
         subtitle: assessment.location,
-        badge: assessment.kind === "EXAM" ? "Exam" : assessment.kind === "QUIZ" ? "Quiz" : undefined,
+        badge: assessment.kind.includes("EXAM") ? "Exam" : "Quiz",
       })),
     [assessments],
   );

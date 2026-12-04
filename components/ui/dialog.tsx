@@ -69,7 +69,7 @@ export function Dialog({ open, title, onClose, children, footer, wide, side }: D
             className="rounded-lg p-1.5 text-slate-400 transition duration-150 hover:bg-slate-100 hover:text-slate-900"
             onClick={onClose}
           >
-            {side ? <X className="h-4 w-4" /> : "Close"}
+            <X className="h-4 w-4" />
           </button>
         </div>
         <div className={side ? "min-h-0 flex-1 overflow-y-auto px-5 py-4" : footer ? "min-h-0 flex-1 overflow-y-auto" : undefined}>

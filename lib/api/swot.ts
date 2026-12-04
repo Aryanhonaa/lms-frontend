@@ -8,7 +8,7 @@ export function getTrainerSwot(traineeId: string, batchId?: string): Promise<Tra
 
 export function saveTrainerSwot(
   traineeId: string,
-  body: SwotFields & { batchId: string },
+  body: SwotFields & { batchId?: string },
 ): Promise<{ swot: SwotVersion }> {
   return apiClient(`/trainer/trainees/${traineeId}/swot`, { method: "POST", body });
 }
@@ -20,17 +20,10 @@ export function getBatchSwotStatus(
   return apiClient(`/${role}/batches/${batchId}/swot-status`);
 }
 
-export function suggestTrainerSwot(
-  traineeId: string,
-  batchId: string,
-): Promise<Omit<SwotFields, "sharedWithTrainee">> {
+export function suggestTrainerSwot(traineeId: string, batchId: string): Promise<SwotFields> {
   return apiClient(`/trainer/trainees/${traineeId}/swot/suggest?batchId=${encodeURIComponent(batchId)}`);
 }
 
 export function getAdminTraineeSwot(traineeId: string): Promise<AdminSwotView> {
   return apiClient(`/admin/trainees/${traineeId}/swot`);
-}
-
-export function getMySwot(): Promise<{ swots: SwotVersion[] }> {
-  return apiClient("/trainee/swot");
 }

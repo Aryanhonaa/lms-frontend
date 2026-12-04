@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { FileText, Link2, Paperclip, Plus, Trash2, Users } from "lucide-react";
+import { Briefcase, FileText, Link2, Paperclip, Plus, Trash2, Users } from "lucide-react";
 import { TrainerShell } from "@/components/trainer-shell";
 import { UserAvatar } from "@/components/user-avatar";
 import { RequiredMark } from "@/components/ui/required-mark";
@@ -31,6 +31,9 @@ const SUBMISSION_TYPES: Array<{
   { id: "ANY", title: "Any", hint: "Text, file, or link", icon: Plus },
 ];
 
+type AudienceScope = "BATCH" | "SALES_EXECUTIVES";
+type AssignMode = "ALL" | "SELECTED";
+
 function NewGivenAssignmentForm() {
   const { user } = useAuth();
   const router = useRouter();
@@ -38,6 +41,9 @@ function NewGivenAssignmentForm() {
   const [batches, setBatches] = useState<ProgramBatch[]>([]);
   const [programs, setPrograms] = useState<ProgramSummary[]>([]);
   const [trainees, setTrainees] = useState<Array<{ id: string; name: string; email: string }>>([]);
+  const [audience, setAudience] = useState<AudienceScope>(
+    searchParams.get("scope") === "sales" ? "SALES_EXECUTIVES" : "BATCH",
+  );
   const [batchId, setBatchId] = useState(searchParams.get("batchId") ?? "");
   const [programId, setProgramId] = useState(searchParams.get("programId") ?? "");
   const [title, setTitle] = useState("");
@@ -47,8 +53,8 @@ function NewGivenAssignmentForm() {
   const [submissionType, setSubmissionType] = useState<GivenSubmissionType>("TEXT");
   const [allowLate, setAllowLate] = useState(true);
   const [includeFuture, setIncludeFuture] = useState(true);
-  const [targetType, setTargetType] = useState<"BATCH" | "TRAINEES">(
-    searchParams.get("traineeId") ? "TRAINEES" : "BATCH",
+  const [assignMode, setAssignMode] = useState<AssignMode>(
+    searchParams.get("traineeId") ? "SELECTED" : "ALL",
   );
   const [selected, setSelected] = useState<string[]>(
     searchParams.get("traineeId") ? [searchParams.get("traineeId") as string] : [],
@@ -122,18 +128,26 @@ function NewGivenAssignmentForm() {
   }, []);
 
   useEffect(() => {
+    if (audience === "SALES_EXECUTIVES") {
+      listGivenRoster({ scope: "sales", programId: programId || undefined })
+        .then((payload) => setTrainees(payload.trainees))
+        .catch(() => setTrainees([]));
+      return;
+    }
     if (!batchId) {
       setTrainees([]);
       return;
     }
-    listGivenRoster(batchId)
+    listGivenRoster({ batchId })
       .then((payload) => setTrainees(payload.trainees))
       .catch(() => setTrainees([]));
-  }, [batchId]);
+  }, [audience, batchId, programId]);
 
   const batch = batches.find((item) => item.id === batchId);
   const courseIds = batch?.courses?.map((course) => course.id) ?? (batch ? [batch.programId] : []);
-  const courseOptions = programs.filter((program) => courseIds.includes(program.id));
+  const batchCourseOptions = programs.filter((program) => courseIds.includes(program.id));
+  const salesCourseOptions = programs;
+  const courseOptions = audience === "SALES_EXECUTIVES" ? salesCourseOptions : batchCourseOptions;
   const batchSelectOptions = useMemo(
     () =>
       batches.map((item) => {
@@ -149,7 +163,7 @@ function NewGivenAssignmentForm() {
   );
   const courseSelectOptions = useMemo(
     () => [
-      { id: "", title: "None", subtitle: "Not linked to a course" },
+      { id: "", title: "None", subtitle: audience === "SALES_EXECUTIVES" ? "All courses you coach" : "Not linked to a course" },
       ...courseOptions.map((program) => ({
         id: program.id,
         title: program.title,
@@ -157,7 +171,7 @@ function NewGivenAssignmentForm() {
         meta: program.durationWeeks ? `${program.durationWeeks} weeks` : undefined,
       })),
     ],
-    [courseOptions],
+    [audience, courseOptions],
   );
   const visibleTrainees = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -165,28 +179,40 @@ function NewGivenAssignmentForm() {
     return trainees.filter((trainee) => `${trainee.name} ${trainee.email}`.toLowerCase().includes(needle));
   }, [query, trainees]);
 
+  const canPublish =
+    Boolean(title.trim()) &&
+    (audience === "SALES_EXECUTIVES" || Boolean(batchId)) &&
+    (assignMode === "ALL" || selected.length > 0);
+
   async function save(status: "DRAFT" | "PUBLISHED") {
     setBusy(true);
     setError(null);
     try {
       const dueAt = dueLocal ? new Date(dueLocal).toISOString() : null;
+      const salesScope = audience === "SALES_EXECUTIVES";
       const payload = await createGivenAssignment({
         title,
         instructions,
-        batchId,
+        batchId: salesScope ? null : batchId,
         programId: programId || null,
         dueAt,
         maxMarks: maxMarks ? Number(maxMarks) : null,
         allowLate,
-        includeFuture: targetType === "BATCH" ? includeFuture : false,
+        includeFuture: !salesScope && assignMode === "ALL" ? includeFuture : false,
         submissionType,
         attachments,
         status,
-        target: {
-          type: targetType,
-          traineeIds: targetType === "TRAINEES" ? selected : undefined,
-          includeFuture,
-        },
+        target: salesScope
+          ? {
+              type: "SALES_EXECUTIVES",
+              all: assignMode === "ALL",
+              traineeIds: assignMode === "SELECTED" ? selected : undefined,
+            }
+          : {
+              type: assignMode === "ALL" ? "BATCH" : "TRAINEES",
+              traineeIds: assignMode === "SELECTED" ? selected : undefined,
+              includeFuture,
+            },
       });
       router.push(`/trainer/given-assignments/${payload.assignment.id}`);
     } catch (err: unknown) {
@@ -196,6 +222,16 @@ function NewGivenAssignmentForm() {
   }
 
   if (!user) return null;
+
+  const peopleLabel = audience === "SALES_EXECUTIVES" ? "Sales Executives" : "trainees";
+  const publishHint =
+    audience === "SALES_EXECUTIVES"
+      ? programId
+        ? `Publishing to Sales Executives · ${programs.find((p) => p.id === programId)?.title ?? "course"}`
+        : "Publishing to Sales Executives assigned to you"
+      : batch?.name
+        ? `Publishing to ${batch.name}`
+        : "Choose a batch to continue";
 
   return (
     <TrainerShell title="New assignment" user={user}>
@@ -210,7 +246,7 @@ function NewGivenAssignmentForm() {
           <p className="text-xs font-semibold tracking-[0.16em] text-violet-600 uppercase">Assignments</p>
           <h1 className="mt-1 text-xl font-semibold text-slate-900">New assignment</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Give batch-only work with clear instructions, due date, and submission rules.
+            Give batch or Sales Executive work with clear instructions, due date, and submission rules.
           </p>
         </header>
 
@@ -247,35 +283,101 @@ function NewGivenAssignmentForm() {
 
         <section className={`${sectionClass} bg-white ring-1 ring-slate-950/5`}>
           <p className={labelClass}>Scope</p>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {(
+              [
+                {
+                  id: "BATCH" as const,
+                  title: "Batch",
+                  hint: "Enrolled trainees",
+                  icon: Users,
+                },
+                {
+                  id: "SALES_EXECUTIVES" as const,
+                  title: "Sales Executives",
+                  hint: "Direct enrollments",
+                  icon: Briefcase,
+                },
+              ] as const
+            ).map((option) => {
+              const active = audience === option.id;
+              const Icon = option.icon;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  onClick={() => {
+                    setAudience(option.id);
+                    setSelected([]);
+                    setAssignMode("ALL");
+                    if (option.id === "SALES_EXECUTIVES") {
+                      setProgramId("");
+                    }
+                  }}
+                  className={`flex items-start gap-3 rounded-xl border px-3.5 py-3 text-left transition ${
+                    active
+                      ? "border-violet-300 bg-violet-50/70 text-violet-950 shadow-sm ring-1 ring-violet-200"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  <span
+                    className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+                      active ? "bg-violet-100 text-violet-700" : "bg-slate-100 text-slate-500"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold">{option.title}</span>
+                    <span className={`mt-0.5 block text-xs ${active ? "text-violet-700/80" : "text-slate-500"}`}>
+                      {option.hint}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {audience === "BATCH" ? (
+              <ScopeSelect
+                label={
+                  <>
+                    Batch
+                    <RequiredMark />
+                  </>
+                }
+                placeholder={batches.length ? "Choose batch" : "No batches available"}
+                value={batchId}
+                options={batchSelectOptions}
+                disabled={!batches.length}
+                searchPlaceholder="Search batches…"
+                emptyLabel={batches.length ? "No batches match" : "No batches available"}
+                onChange={(nextId) => {
+                  setBatchId(nextId);
+                  setSelected([]);
+                  setProgramId("");
+                }}
+              />
+            ) : null}
             <ScopeSelect
-              label={
-                <>
-                  Batch
-                  <RequiredMark />
-                </>
+              label={audience === "SALES_EXECUTIVES" ? "Course filter" : "Linked course"}
+              placeholder={
+                audience === "SALES_EXECUTIVES"
+                  ? "Optional course"
+                  : batchId
+                    ? "Optional course"
+                    : "Choose a batch first"
               }
-              placeholder={batches.length ? "Choose batch" : "No batches available"}
-              value={batchId}
-              options={batchSelectOptions}
-              disabled={!batches.length}
-              searchPlaceholder="Search batches…"
-              emptyLabel={batches.length ? "No batches match" : "No batches available"}
-              onChange={(nextId) => {
-                setBatchId(nextId);
-                setSelected([]);
-                setProgramId("");
-              }}
-            />
-            <ScopeSelect
-              label="Linked course"
-              placeholder={batchId ? "Optional course" : "Choose a batch first"}
               value={programId}
               options={courseSelectOptions}
-              disabled={!batchId}
+              disabled={audience === "BATCH" && !batchId}
               searchPlaceholder="Search courses…"
               emptyLabel="No courses match"
-              onChange={setProgramId}
+              onChange={(nextId) => {
+                setProgramId(nextId);
+                setSelected([]);
+              }}
             />
           </div>
         </section>
@@ -286,23 +388,23 @@ function NewGivenAssignmentForm() {
             {(
               [
                 {
-                  id: "BATCH" as const,
-                  title: "Whole batch",
-                  hint: "Everyone enrolled",
+                  id: "ALL" as const,
+                  title: audience === "SALES_EXECUTIVES" ? "All Sales Executives" : "Whole batch",
+                  hint: audience === "SALES_EXECUTIVES" ? "Everyone assigned to you" : "Everyone enrolled",
                 },
                 {
-                  id: "TRAINEES" as const,
-                  title: "Selected trainees",
+                  id: "SELECTED" as const,
+                  title: audience === "SALES_EXECUTIVES" ? "Selected people" : "Selected trainees",
                   hint: "Pick specific people",
                 },
               ] as const
             ).map((option) => {
-              const active = targetType === option.id;
+              const active = assignMode === option.id;
               return (
                 <button
                   key={option.id}
                   type="button"
-                  onClick={() => setTargetType(option.id)}
+                  onClick={() => setAssignMode(option.id)}
                   className={`flex items-start gap-3 rounded-xl border px-3.5 py-3 text-left transition ${
                     active
                       ? "border-violet-300 bg-violet-50/70 text-violet-950 shadow-sm ring-1 ring-violet-200"
@@ -327,7 +429,7 @@ function NewGivenAssignmentForm() {
             })}
           </div>
 
-          {targetType === "BATCH" ? (
+          {assignMode === "ALL" && audience === "BATCH" ? (
             <label className="mt-3 flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-700">
               <input
                 type="checkbox"
@@ -337,7 +439,9 @@ function NewGivenAssignmentForm() {
               />
               Include trainees who join this batch later
             </label>
-          ) : (
+          ) : null}
+
+          {assignMode === "SELECTED" ? (
             <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3">
               <input
                 className={fieldClass}
@@ -348,7 +452,7 @@ function NewGivenAssignmentForm() {
               <div className="mt-2 flex items-center justify-between text-xs text-slate-500">
                 <span>
                   {selected.length} selected
-                  {trainees.length ? ` · ${trainees.length} in batch` : ""}
+                  {trainees.length ? ` · ${trainees.length} ${peopleLabel.toLowerCase()}` : ""}
                 </span>
                 {selected.length ? (
                   <button
@@ -362,7 +466,9 @@ function NewGivenAssignmentForm() {
               </div>
               <ul className="mt-2 max-h-52 space-y-1 overflow-auto">
                 {visibleTrainees.length === 0 ? (
-                  <li className="px-2 py-6 text-center text-sm text-slate-500">No trainees match.</li>
+                  <li className="px-2 py-6 text-center text-sm text-slate-500">
+                    No {peopleLabel.toLowerCase()} match.
+                  </li>
                 ) : (
                   visibleTrainees.map((trainee) => {
                     const checked = selected.includes(trainee.id);
@@ -399,7 +505,7 @@ function NewGivenAssignmentForm() {
                 )}
               </ul>
             </div>
-          )}
+          ) : null}
         </section>
 
         <section className={`${sectionClass} bg-white ring-1 ring-slate-950/5`}>
@@ -539,9 +645,7 @@ function NewGivenAssignmentForm() {
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
 
         <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-[0_10px_30px_rgba(15,23,42,0.08)] backdrop-blur">
-          <p className="text-xs text-slate-500">
-            {batch?.name ? `Publishing to ${batch.name}` : "Choose a batch to continue"}
-          </p>
+          <p className="text-xs text-slate-500">{publishHint}</p>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -551,7 +655,7 @@ function NewGivenAssignmentForm() {
             >
               Save draft
             </button>
-            <button type="submit" className={primaryButtonClass} disabled={busy}>
+            <button type="submit" className={primaryButtonClass} disabled={busy || !canPublish}>
               {busy ? "Saving…" : "Publish"}
             </button>
           </div>

@@ -421,7 +421,13 @@ export function ProgramReview({
   program: ProgramTree;
   viewer?: FileAudience;
 }) {
-  const items = useMemo(() => flattenProgram(program), [program]);
+  const items = useMemo(() => {
+    const all = flattenProgram(program);
+    if (viewer === "team-lead") {
+      return all.filter((item) => item.kind !== "QUIZ");
+    }
+    return all;
+  }, [program, viewer]);
   const firstKey = items[0]?.key ?? null;
   const [selectedKey, setSelectedKey] = useState<string | null>(firstKey);
 
