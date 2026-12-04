@@ -1,0 +1,25 @@
+name: lms-frontend-staging
+
+# LMS frontend staging on DigitalOcean staging-1
+#   https://lms-staging.salesradar.live  (Cloudflare Tunnel -> 127.0.0.1:3001)
+# Proxies /api/v1 and /uploads to the backend staging stack (http://backend:5000 on `lms-staging`).
+
+services:
+  frontend:
+    build: ../..
+    image: lms-frontend-staging
+    networks: [lms-staging]
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3001}:3001" # localhost only: cloudflared forwards to it
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/login').then(r=>{if(r.status>=500)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 10
+    mem_limit: 512m
+    restart: unless-stopped
+
+networks:
+  lms-staging:
+    external: true
