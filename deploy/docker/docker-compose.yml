@@ -1,0 +1,18 @@
+# Production frontend (DigitalOcean prod-1, https://lms.salesradar.live via Cloudflare Tunnel).
+# Proxies /api/v1 and /uploads to the backend (lms-backend) as http://backend:5000 on the shared
+# `lms` Docker network. Run through deploy.sh, not by hand.
+name: lms-frontend
+
+services:
+  frontend:
+    build: ../..
+    image: lms-frontend:${TAG:-dev}
+    restart: unless-stopped
+    networks: [lms]
+    # Localhost only: cloudflared on the host forwards lms.salesradar.live to this.
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3001}:3001"
+
+networks:
+  lms:
+    external: true
